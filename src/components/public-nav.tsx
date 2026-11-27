@@ -74,16 +74,30 @@ export function PublicNav({ extra }: PublicNavProps) {
                       </Button>
                     </Link>
                     <div className="ml-3 border-l border-border pl-3">
-                      {page.sections.map((section) => (
-                        <a
-                          key={section.id}
-                          href={location === page.path ? `#${section.id}` : `${page.path}#${section.id}`}
-                          onClick={() => setMobileMenuOpen(false)}
-                          className="block rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                        >
-                          {section.label}
-                        </a>
-                      ))}
+                      {page.sections.map((section) => {
+                        const className = "block rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+                        const closeMenu = () => setMobileMenuOpen(false);
+
+                        return location === page.path ? (
+                          <a
+                            key={section.id}
+                            href={`#${section.id}`}
+                            onClick={closeMenu}
+                            className={className}
+                          >
+                            {section.label}
+                          </a>
+                        ) : (
+                          <Link
+                            key={section.id}
+                            href={`${page.path}#${section.id}`}
+                            onClick={closeMenu}
+                            className={className}
+                          >
+                            {section.label}
+                          </Link>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
