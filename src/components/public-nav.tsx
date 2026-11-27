@@ -24,7 +24,7 @@ export function PublicNav({ extra }: PublicNavProps) {
             <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
               FF
             </div>
-            <span className="text-lg font-bold tracking-tight hidden sm:block">FileForge</span>
+            <span className="text-lg font-bold tracking-tight">FileForge</span>
           </Link>
           {extra && <div className="hidden sm:flex">{extra}</div>}
         </div>
