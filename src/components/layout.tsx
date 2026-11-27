@@ -11,10 +11,9 @@ import {
   LayoutDashboard, 
   Box, 
   BookText, 
-  Server,
-  Menu
+  Server
 } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { MobileNavMenu } from "@/components/mobile-nav-menu";
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -87,33 +86,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
         <header className="h-16 border-b bg-card flex items-center justify-between px-4 md:px-8">
-          <div className="flex items-center md:hidden">
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="-ml-2 mr-2">
-                  <Menu className="h-5 w-5" />
-                  <span className="sr-only">Toggle navigation menu</span>
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-64 p-6 flex flex-col">
-                <NavLinks />
-                <div className="mt-auto border-t pt-4 flex flex-col gap-4">
-                  <Link href="/profile" className="flex items-center gap-2 text-sm font-medium">
-                    <User className="h-4 w-4" />
-                    {profile?.email || "Profile"}
-                  </Link>
-                  <Button variant="ghost" className="justify-start px-0 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={logout}>
-                    <LogOut className="h-4 w-4 mr-2" />
-                    Logout
-                  </Button>
-                </div>
-              </SheetContent>
-            </Sheet>
-            <div className="h-6 w-6 rounded bg-primary flex items-center justify-center text-primary-foreground font-bold text-xs mr-2">
+          <Link href="/dashboard" className="flex items-center gap-2 md:hidden">
+            <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
               FF
             </div>
-            <span className="font-bold font-mono">FileForge</span>
-          </div>
+            <span className="text-lg font-bold tracking-tight">FileForge</span>
+          </Link>
 
           <div className="hidden md:block" /> {/* Spacer */}
 
@@ -121,6 +99,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <Button variant="ghost" size="icon" onClick={toggleTheme}>
               {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </Button>
+            <div className="md:hidden">
+              <MobileNavMenu location={location} authenticated={!!profile} onLogout={logout} />
+            </div>
           </div>
         </header>
 
