@@ -59,7 +59,7 @@ function CodeBlock({ label, code }: { label: string; code: string }) {
           {copied ? "Copied!" : "Copy"}
         </button>
       </div>
-      <pre className="p-4 text-sm font-mono overflow-x-auto bg-muted/20 leading-relaxed">
+      <pre className="max-w-full overflow-x-auto p-4 text-sm font-mono bg-muted/20 leading-relaxed">
         <code>{code}</code>
       </pre>
     </div>
@@ -76,7 +76,7 @@ function EndpointCard({ ep }: { ep: Endpoint }) {
         className={`w-full text-left px-5 py-4 flex items-center gap-3 bg-card hover:bg-muted/30 transition-colors ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
       >
         <MethodBadge method={ep.method} />
-        <code className="text-sm font-mono font-semibold flex-1 text-foreground">{ep.path}</code>
+        <code className="min-w-0 flex-1 break-all text-sm font-mono font-semibold text-foreground">{ep.path}</code>
         <span className="text-sm text-muted-foreground hidden sm:block">{ep.description}</span>
         {hasDetails && (
           <span className="text-muted-foreground text-xs ml-2">{open ? "▲" : "▼"}</span>
@@ -114,7 +114,7 @@ function GuideCard({ number, title, children }: { number: string; title: string;
         <span className="h-6 w-6 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center shrink-0">
           {number}
         </span>
-        <span className="text-sm font-semibold flex-1 text-foreground">{title}</span>
+        <span className="min-w-0 flex-1 text-sm font-semibold text-foreground">{title}</span>
         <span className="text-muted-foreground text-xs ml-2">{open ? "▲" : "▼"}</span>
       </button>
       {open && (
@@ -560,7 +560,7 @@ export default function Docs() {
   }, []);
 
   const docsContent = (
-    <div className="space-y-10 max-w-4xl">
+    <div className="w-full min-w-0 max-w-4xl space-y-10">
 
           {/* Hero */}
           <div>
@@ -648,15 +648,15 @@ export default function Docs() {
                     code: `POST /api/files/\nAuthorization: Bearer ffk_YOUR_KEY\n-F "file=@photo.jpg" -F "provider=cloudinary"\n// → 202 Accepted, status: "pending"`,
                   },
                 ].map(({ n, label, body, code }) => (
-                  <div key={n} className="flex gap-4">
+                  <div key={n} className="flex min-w-0 gap-4">
                     <div className="shrink-0 w-7 h-7 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center mt-0.5">
                       {n}
                     </div>
-                    <div className="flex-1 space-y-1">
+                    <div className="min-w-0 flex-1 space-y-1">
                       <p className="text-sm font-semibold">{label}</p>
                       <p className="text-xs text-muted-foreground">{body}</p>
                       {code && (
-                        <pre className="text-xs font-mono bg-muted/30 border border-border/50 rounded-md px-3 py-2 overflow-x-auto leading-relaxed mt-1">
+                        <pre className="max-w-full overflow-x-auto text-xs font-mono bg-muted/30 border border-border/50 rounded-md px-3 py-2 leading-relaxed mt-1">
                           <code>{code}</code>
                         </pre>
                       )}
@@ -920,14 +920,14 @@ export default function Docs() {
                   ["413", "Request Entity Too Large",  "File exceeds the upload size limit or sync threshold."],
                   ["502", "Bad Gateway",              "The underlying provider returned an error."],
                 ].map(([code, name, desc], i) => (
-                  <div key={code} className={`flex items-start gap-4 px-4 py-3 text-sm ${i % 2 === 0 ? "bg-muted/10" : "bg-card"}`}>
+                  <div key={code} className={`flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 text-sm sm:flex-nowrap sm:gap-4 ${i % 2 === 0 ? "bg-muted/10" : "bg-card"}`}>
                     <code className={`shrink-0 font-mono font-bold w-10 ${
                       code.startsWith("2") ? "text-emerald-600" :
                       code.startsWith("4") ? "text-amber-600"   :
                       code.startsWith("5") ? "text-red-600"     : "text-foreground"
                     }`}>{code}</code>
-                    <span className="font-medium w-40 shrink-0 text-foreground">{name}</span>
-                    <span className="text-muted-foreground">{desc}</span>
+                    <span className="min-w-0 flex-1 font-medium text-foreground sm:w-40 sm:flex-none">{name}</span>
+                    <span className="basis-full pl-[3.25rem] text-muted-foreground sm:min-w-0 sm:flex-1 sm:basis-auto sm:pl-0">{desc}</span>
                   </div>
                 ))}
               </div>
