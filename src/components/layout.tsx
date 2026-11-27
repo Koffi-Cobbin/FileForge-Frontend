@@ -86,7 +86,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
         <header className="h-16 border-b bg-card flex items-center justify-between px-4 md:px-8">
-          <Link href="/dashboard" className="flex items-center gap-2 md:hidden">
+          <Link href="/" className="flex items-center gap-2 md:hidden">
             <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
               FF
             </div>

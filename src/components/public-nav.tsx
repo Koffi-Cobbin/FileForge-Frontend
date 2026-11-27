@@ -16,7 +16,7 @@ export function PublicNav({ extra }: PublicNavProps) {
     <header className="sticky top-0 z-50 border-b border-border/60 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
-          <Link href={profile ? "/dashboard" : "/"} className="flex shrink-0 items-center gap-2">
+          <Link href="/" className="flex shrink-0 items-center gap-2">
             <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm">
               FF
             </div>
