@@ -142,13 +142,13 @@ function ProviderCard({ detail, active }: { detail: ProviderDetail; active: bool
   return (
     <Card className={`border-border/60 ${active === false ? "opacity-60" : ""}`}>
       <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
               <Icon className={`h-5 w-5 ${detail.iconColor}`} />
             </div>
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
+            <div className="min-w-0">
+              <CardTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
                 {detail.name}
                 {active !== null && (
                   <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
@@ -160,7 +160,7 @@ function ProviderCard({ detail, active }: { detail: ProviderDetail; active: bool
               <p className="text-xs text-muted-foreground mt-0.5">{detail.tagline}</p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-1.5 shrink-0">
+          <div className="flex min-w-0 flex-wrap gap-1.5">
             {detail.supportsDirectUpload && (
               <Badge variant="outline" className="text-xs gap-1 text-blue-600 border-blue-500/20 bg-blue-500/10">
                 <Zap className="h-3 w-3" /> Direct upload
@@ -272,12 +272,12 @@ export default function Providers() {
   }, []);
 
   const providersContent = (
-    <div className="space-y-10 max-w-4xl">
+    <div className="w-full min-w-0 max-w-4xl space-y-10">
 
           {/* Hero */}
           <section id="overview" className="scroll-mt-20">
-            <div className="flex items-start justify-between gap-4">
-              <div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+              <div className="min-w-0">
                 <div className="flex items-center gap-3 mb-2">
                   <Server className="h-8 w-8 text-primary" />
                   <h1 className="text-3xl font-bold tracking-tight">Providers</h1>
@@ -289,7 +289,7 @@ export default function Providers() {
               <button
                 onClick={() => refetch()}
                 disabled={isFetching}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors mt-1 shrink-0"
+                className="flex items-center gap-1.5 self-start text-xs text-muted-foreground hover:text-foreground transition-colors sm:mt-1 sm:shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
                 {isFetching ? "Checking…" : "Refresh status"}
