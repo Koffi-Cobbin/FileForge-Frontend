@@ -10,6 +10,7 @@ import type { HealthStatus } from "@/lib/types";
 import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
+import { PROVIDER_SECTIONS } from "@/lib/page-sections";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://fileforge1.pythonanywhere.com";
 
@@ -36,19 +37,7 @@ interface ProviderDetail {
   notes: string[];
 }
 
-interface NavItem {
-  id: string;
-  label: string;
-}
-
 // ── Navigation ─────────────────────────────────────────────────────────────
-
-const NAV_ITEMS: NavItem[] = [
-  { id: "overview", label: "Overview" },
-  { id: "how-it-works", label: "How It Works" },
-  { id: "cloudinary", label: "Cloudinary" },
-  { id: "google-drive", label: "Google Drive" },
-];
 
 // ── Data ───────────────────────────────────────────────────────────────────
 
@@ -110,7 +99,7 @@ const PROVIDER_DETAILS: ProviderDetail[] = [
 function ProvidersSidebar({ activeSection }: { activeSection: string }) {
   return (
     <nav className="space-y-1">
-      {NAV_ITEMS.map((item) => (
+      {PROVIDER_SECTIONS.map((item) => (
         <a
           key={item.id}
           href={`#${item.id}`}
@@ -244,13 +233,22 @@ export default function Providers() {
 
   // Scroll to top on route change
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const sectionId = decodeURIComponent(window.location.hash.slice(1));
+    if (!sectionId) {
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [location]);
 
   // Track scroll position to update active section
   useEffect(() => {
     const handleScroll = () => {
-      const sections = NAV_ITEMS.map((item) => ({
+      const sections = PROVIDER_SECTIONS.map((item) => ({
         id: item.id,
         el: document.getElementById(item.id),
       }));

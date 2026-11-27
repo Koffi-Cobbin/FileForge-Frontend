@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
+import { DOC_SECTIONS } from "@/lib/page-sections";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type Method = "GET" | "POST" | "PATCH" | "DELETE" | "PUT";
@@ -21,22 +22,7 @@ interface Endpoint {
   response?: string;
 }
 
-interface NavItem {
-  id: string;
-  label: string;
-}
-
 // ── Navigation ─────────────────────────────────────────────────────────────
-const NAV_ITEMS: NavItem[] = [
-  { id: "authentication", label: "Authentication" },
-  { id: "quickstart", label: "Quickstart" },
-  { id: "storage-api", label: "Storage API" },
-  { id: "folders", label: "Folders" },
-  { id: "collections", label: "Collections" },
-  { id: "file-status", label: "File Status" },
-  { id: "http-status", label: "HTTP Status Codes" },
-];
-
 // ── Helpers ────────────────────────────────────────────────────────────────
 const METHOD_STYLES: Record<Method, string> = {
   GET:    "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
@@ -513,7 +499,7 @@ const COLLECTION_ENDPOINTS: Endpoint[] = [
 function DocsSidebar({ activeSection }: { activeSection: string }) {
   return (
     <nav className="space-y-1">
-      {NAV_ITEMS.map((item) => (
+      {DOC_SECTIONS.map((item) => (
         <a
           key={item.id}
           href={`#${item.id}`}
@@ -540,13 +526,22 @@ export default function Docs() {
 
   // Scroll to top on route change
   useEffect(() => {
-    window.scrollTo(0, 0);
+    const sectionId = decodeURIComponent(window.location.hash.slice(1));
+    if (!sectionId) {
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [location]);
 
   // Track scroll position to update active section
   useEffect(() => {
     const handleScroll = () => {
-      const sections = NAV_ITEMS.map((item) => ({
+      const sections = DOC_SECTIONS.map((item) => ({
         id: item.id,
         el: document.getElementById(item.id),
       }));

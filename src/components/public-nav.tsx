@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { useAuth } from "@/hooks/use-auth";
 import { Menu } from "lucide-react";
 import { useState } from "react";
+import { SECTION_PAGES } from "@/lib/page-sections";
 
 interface PublicNavProps {
   /** Extra content to show after the Badge (e.g., section label) */
@@ -60,21 +61,32 @@ export function PublicNav({ extra }: PublicNavProps) {
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" className="w-[min(20rem,calc(100vw-2rem))] p-6">
+            <SheetContent side="right" className="w-[min(20rem,calc(100vw-2rem))] overflow-y-auto p-6">
               <SheetHeader>
                 <SheetTitle>Navigation</SheetTitle>
               </SheetHeader>
-              <nav aria-label="Mobile navigation" className="mt-6 flex flex-col gap-2">
-                <Link href="/providers" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className={`w-full justify-start ${location === "/providers" ? "bg-muted text-foreground" : ""}`}>
-                    Providers
-                  </Button>
-                </Link>
-                <Link href="/docs" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="ghost" className={`w-full justify-start ${location === "/docs" ? "bg-muted text-foreground" : ""}`}>
-                    Docs
-                  </Button>
-                </Link>
+              <nav aria-label="Mobile navigation" className="mt-6 space-y-4 pb-6">
+                {SECTION_PAGES.map((page) => (
+                  <div key={page.path} className="space-y-1">
+                    <Link href={page.path} onClick={() => setMobileMenuOpen(false)}>
+                      <Button variant="ghost" className={`w-full justify-start ${location === page.path ? "bg-muted text-foreground" : ""}`}>
+                        {page.label}
+                      </Button>
+                    </Link>
+                    <div className="ml-3 border-l border-border pl-3">
+                      {page.sections.map((section) => (
+                        <a
+                          key={section.id}
+                          href={location === page.path ? `#${section.id}` : `${page.path}#${section.id}`}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="block rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                        >
+                          {section.label}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                ))}
                 {profile ? (
                   <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
                     <Button variant="ghost" className="w-full justify-start">Dashboard</Button>
