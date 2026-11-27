@@ -47,10 +47,10 @@ export default function Landing() {
         </p>
         <div className="flex items-center justify-center gap-3">
           <Link href="/register">
-            <Button size="lg">Get started free</Button>
+            <Button size="lg" className="px-4 sm:px-8">Get started free</Button>
           </Link>
           <Link href="/docs">
-            <Button variant="outline" size="lg">Read the docs</Button>
+            <Button variant="outline" size="lg" className="px-4 sm:px-8">Read the docs</Button>
           </Link>
         </div>
       </section>
