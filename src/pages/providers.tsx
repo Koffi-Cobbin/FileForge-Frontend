@@ -1,9 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { CheckCircle, XCircle, Cloud, HardDrive, Zap, Upload, RefreshCw, Server, Menu, X } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { CheckCircle, XCircle, Cloud, HardDrive, Zap, Upload, RefreshCw, Server } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import type { HealthStatus } from "@/lib/types";
@@ -226,7 +224,6 @@ export default function Providers() {
 
   const { profile } = useAuth();
   const [activeSection, setActiveSection] = useState("overview");
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const isLoggedIn = !!profile;
 
   const activeProviders = health?.providers ?? null;
@@ -401,26 +398,6 @@ export default function Providers() {
         <aside className="hidden lg:block w-56 shrink-0 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto py-8 pr-4">
           <ProvidersSidebar activeSection={activeSection} />
         </aside>
-
-        {/* Mobile Nav */}
-        <div className="lg:hidden fixed bottom-4 right-4 z-50">
-          <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-            <SheetTrigger asChild>
-              <Button size="icon" className="rounded-full shadow-lg h-12 w-12">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-64 p-6">
-              <div className="flex items-center justify-between mb-6">
-                <span className="font-bold">Navigation</span>
-                <Button variant="ghost" size="icon" onClick={() => setMobileNavOpen(false)}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <ProvidersSidebar activeSection={activeSection} />
-            </SheetContent>
-          </Sheet>
-        </div>
 
         {/* Main Content */}
         <main className="flex-1 min-w-0 py-8 lg:pl-4">

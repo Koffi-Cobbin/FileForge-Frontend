@@ -1,10 +1,8 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect } from "react";
-import { BookText, Menu, X } from "lucide-react";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { BookText } from "lucide-react";
 import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
@@ -521,7 +519,6 @@ export default function Docs() {
   const [location] = useLocation();
   const { profile } = useAuth();
   const [activeSection, setActiveSection] = useState("authentication");
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const isLoggedIn = !!profile;
 
   // Scroll to top on route change
@@ -951,26 +948,6 @@ export default function Docs() {
         <aside className="hidden lg:block w-56 shrink-0 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto py-8 pr-4">
           <DocsSidebar activeSection={activeSection} />
         </aside>
-
-        {/* Mobile Nav */}
-        <div className="lg:hidden fixed bottom-4 right-4 z-50">
-          <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-            <SheetTrigger asChild>
-              <Button size="icon" className="rounded-full shadow-lg h-12 w-12">
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-64 p-6">
-              <div className="flex items-center justify-between mb-6">
-                <span className="font-bold">Navigation</span>
-                <Button variant="ghost" size="icon" onClick={() => setMobileNavOpen(false)}>
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-              <DocsSidebar activeSection={activeSection} />
-            </SheetContent>
-          </Sheet>
-        </div>
 
         {/* Main Content */}
         <main className="flex-1 min-w-0 py-8 lg:pl-4">
