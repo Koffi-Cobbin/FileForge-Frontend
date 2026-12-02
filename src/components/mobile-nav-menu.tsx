@@ -4,6 +4,7 @@ import { LogOut, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SECTION_PAGES } from "@/lib/page-sections";
+import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 interface MobileNavMenuProps {
   location: string;
@@ -52,12 +53,21 @@ export function MobileNavMenu({ location, authenticated, onLogout }: MobileNavMe
               <div className="ml-3 border-l border-border pl-3">
                 {page.sections.map((section) => {
                   const className = "block rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+                  const trackSection = () => {
+                    trackGoogleAnalyticsEvent(
+                      page.path === "/docs" ? "docs_section_opened" : "provider_section_opened",
+                      { section: section.id },
+                    );
+                  };
 
                   return location === page.path ? (
                     <a
                       key={section.id}
                       href={`#${section.id}`}
-                      onClick={closeMenu}
+                      onClick={() => {
+                        trackSection();
+                        closeMenu();
+                      }}
                       className={className}
                     >
                       {section.label}
@@ -66,7 +76,10 @@ export function MobileNavMenu({ location, authenticated, onLogout }: MobileNavMe
                     <Link
                       key={section.id}
                       href={`${page.path}#${section.id}`}
-                      onClick={closeMenu}
+                      onClick={() => {
+                        trackSection();
+                        closeMenu();
+                      }}
                       className={className}
                     >
                       {section.label}

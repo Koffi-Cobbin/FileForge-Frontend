@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
 import { App, ApiKey, ApiKeyCreated, AppProvider, AppProviderUpsert } from "@/lib/types";
+import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 export function useApps() {
   const queryClient = useQueryClient();
@@ -17,6 +18,7 @@ export function useApps() {
       body: JSON.stringify(data),
     }),
     onSuccess: () => {
+      trackGoogleAnalyticsEvent("app_created");
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.all });
     },
   });
@@ -65,6 +67,7 @@ export function useAppDetail(appId: string | number) {
       method: "DELETE",
     }),
     onSuccess: () => {
+      trackGoogleAnalyticsEvent("app_deleted");
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.all });
     },
   });
@@ -75,6 +78,7 @@ export function useAppDetail(appId: string | number) {
       body: JSON.stringify(data),
     }),
     onSuccess: () => {
+      trackGoogleAnalyticsEvent("api_key_created");
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.keys(appId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(appId) });
     },
@@ -85,6 +89,7 @@ export function useAppDetail(appId: string | number) {
       method: "POST",
     }),
     onSuccess: () => {
+      trackGoogleAnalyticsEvent("api_key_revoked");
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.keys(appId) });
     },
   });
@@ -101,6 +106,7 @@ export function useAppDetail(appId: string | number) {
             body: JSON.stringify(data),
           }),
     onSuccess: () => {
+      trackGoogleAnalyticsEvent("provider_credentials_saved");
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.providers(appId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(appId) });
     },
@@ -110,6 +116,7 @@ export function useAppDetail(appId: string | number) {
     mutationFn: (provider: string) =>
       apiFetch(`/auth/apps/${appId}/providers/${provider}/`, { method: "DELETE" }),
     onSuccess: () => {
+      trackGoogleAnalyticsEvent("provider_credentials_removed");
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.providers(appId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.apps.detail(appId) });
     },

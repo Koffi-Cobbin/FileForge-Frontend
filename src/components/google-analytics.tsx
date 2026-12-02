@@ -1,31 +1,36 @@
 import { useEffect } from "react";
 import { useLocation } from "wouter";
+import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 const measurementId = "G-WQ4H0D2T1G";
-
-declare global {
-  interface Window {
-    dataLayer: unknown[][];
-    gtag: (...args: unknown[]) => void;
-  }
-}
 
 let initialized = false;
 
 function initializeGoogleAnalytics() {
-  if (initialized) return;
+  if (initialized || typeof window === "undefined") return;
 
-  window.dataLayer = window.dataLayer || [];
-  window.gtag = (...args) => window.dataLayer.push(args);
-  window.gtag("js", new Date());
-  window.gtag("config", measurementId, { send_page_view: false });
+  try {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = (...args) => window.dataLayer!.push(args);
+    window.gtag("js", new Date());
+    window.gtag("config", measurementId, {
+      send_page_view: false,
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
+    });
 
-  const script = document.createElement("script");
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
-  document.head.appendChild(script);
+    if (!document.getElementById("google-analytics-script")) {
+      const script = document.createElement("script");
+      script.id = "google-analytics-script";
+      script.async = true;
+      script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
+      document.head.appendChild(script);
+    }
 
-  initialized = true;
+    initialized = true;
+  } catch {
+    // Analytics must never interfere with app behavior.
+  }
 }
 
 function trackPageView() {
@@ -34,7 +39,7 @@ function trackPageView() {
     "/apps/:id",
   );
 
-  window.gtag("event", "page_view", {
+  trackGoogleAnalyticsEvent("page_view", {
     page_path: pagePath,
     page_location: `${window.location.origin}${pagePath}`,
     page_title: document.title,

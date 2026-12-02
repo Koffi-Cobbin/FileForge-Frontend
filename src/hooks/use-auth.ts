@@ -4,6 +4,7 @@ import { apiFetch, setTokens, clearTokens, getAccessToken } from "@/lib/api";
 import { queryKeys } from "@/lib/queryKeys";
 import { useLocation } from "wouter";
 import { DeveloperProfile, TokenResponse } from "@/lib/types";
+import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 interface LoginInput {
   email: string;
@@ -51,6 +52,7 @@ export function useAuth() {
     onSuccess: (data) => {
       setTokens(data.access, data.refresh);
       queryClient.invalidateQueries({ queryKey: queryKeys.auth.me });
+      trackGoogleAnalyticsEvent("login", { method: "email" });
       setLocation("/dashboard");
     },
   });
@@ -62,6 +64,7 @@ export function useAuth() {
         body: JSON.stringify(data),
       }),
     onSuccess: (data) => {
+      trackGoogleAnalyticsEvent("sign_up", { method: "email" });
       // If the backend returns tokens (some do), use them directly
       if (data.access && data.refresh) {
         setTokens(data.access, data.refresh);

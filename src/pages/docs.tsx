@@ -7,6 +7,7 @@ import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
 import { DOC_SECTIONS } from "@/lib/page-sections";
+import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type Method = "GET" | "POST" | "PATCH" | "DELETE" | "PUT";
@@ -501,6 +502,7 @@ function DocsSidebar({ activeSection }: { activeSection: string }) {
         <a
           key={item.id}
           href={`#${item.id}`}
+          onClick={() => trackGoogleAnalyticsEvent("docs_section_opened", { section: item.id })}
           className={`block px-3 py-2 rounded-md text-sm transition-colors ${
             activeSection === item.id
               ? "bg-primary text-primary-foreground font-medium"

@@ -9,6 +9,7 @@ import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
 import { PROVIDER_SECTIONS } from "@/lib/page-sections";
+import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://fileforge1.pythonanywhere.com";
 
@@ -101,6 +102,7 @@ function ProvidersSidebar({ activeSection }: { activeSection: string }) {
         <a
           key={item.id}
           href={`#${item.id}`}
+          onClick={() => trackGoogleAnalyticsEvent("provider_section_opened", { section: item.id })}
           className={`block px-3 py-2 rounded-md text-sm transition-colors ${
             activeSection === item.id
               ? "bg-primary text-primary-foreground font-medium"
