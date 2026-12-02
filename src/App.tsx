@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
+import { GoogleAnalytics } from "@/components/google-analytics";
 import NotFound from "@/pages/not-found";
 
 import Landing from "@/pages/landing";
@@ -63,6 +64,7 @@ function App() {
       <ThemeProvider defaultTheme="dark" storageKey="ff-theme">
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <GoogleAnalytics />
             <Router />
           </WouterRouter>
           <Toaster />
