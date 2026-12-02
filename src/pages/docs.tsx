@@ -77,8 +77,8 @@ function EndpointCard({ ep }: { ep: Endpoint }) {
         className={`w-full text-left px-5 py-4 flex items-center gap-3 bg-card hover:bg-muted/30 transition-colors ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
       >
         <MethodBadge method={ep.method} />
-        <code className="min-w-0 flex-1 break-all text-sm font-mono font-semibold text-foreground">{ep.path}</code>
-        <span className="text-sm text-muted-foreground hidden sm:block">{ep.description}</span>
+        <code className="min-w-0 flex-1 break-all text-sm font-mono font-semibold text-foreground sm:flex-none sm:max-w-[55%] sm:break-normal">{ep.path}</code>
+        <span className="hidden min-w-0 flex-1 text-sm text-muted-foreground sm:block">{ep.description}</span>
         {hasDetails && (
           <span className="text-muted-foreground text-xs ml-2">{open ? "▲" : "▼"}</span>
         )}
