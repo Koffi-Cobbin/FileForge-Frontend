@@ -14,6 +14,8 @@ import {
   Server
 } from "lucide-react";
 import { MobileNavMenu } from "@/components/mobile-nav-menu";
+import { SECTION_PAGES } from "@/lib/page-sections";
+import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -45,20 +47,58 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <span className="text-xl font-bold font-mono tracking-tight">FileForge</span>
       </Link>
       <nav className="flex-1 space-y-1">
-        {navItems.map((item) => (
-          <Link 
-            key={item.href} 
-            href={item.href}
-            className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${
-              location === item.href || (item.href !== "/" && location.startsWith(item.href))
-                ? "bg-primary text-primary-foreground font-medium"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-          >
-            <item.icon className="h-4 w-4" />
-            {item.label}
-          </Link>
-        ))}
+        {navItems.map((item) => {
+          const sectionPage = SECTION_PAGES.find((page) => page.path === item.href);
+
+          return (
+            <div key={item.href}>
+              <Link
+                href={item.href}
+                className={`flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${
+                  location === item.href || (item.href !== "/" && location.startsWith(item.href))
+                    ? "bg-primary text-primary-foreground font-medium"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <item.icon className="h-4 w-4" />
+                {item.label}
+              </Link>
+              {sectionPage && (
+                <div className="ml-4 border-l border-border pl-3">
+                  {sectionPage.sections.map((section) => {
+                    const trackSection = () => {
+                      trackGoogleAnalyticsEvent(
+                        sectionPage.path === "/docs" ? "docs_section_opened" : "provider_section_opened",
+                        { section: section.id },
+                      );
+                    };
+                    const className = "block rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+
+                    return location === sectionPage.path ? (
+                      <a
+                        key={section.id}
+                        href={`#${section.id}`}
+                        onClick={trackSection}
+                        className={className}
+                      >
+                        {section.label}
+                      </a>
+                    ) : (
+                      <Link
+                        key={section.id}
+                        href={`${sectionPage.path}#${section.id}`}
+                        onClick={trackSection}
+                        className={className}
+                      >
+                        {section.label}
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </nav>
     </>
   );
