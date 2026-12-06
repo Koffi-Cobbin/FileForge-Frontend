@@ -19,8 +19,8 @@ const FEATURES = [
     description: "Support for large files via pre-signed URLs. Bypass server limits for big uploads.",
   },
   {
-    title: "Simple Pricing",
-    description: "Free tier included. Pay only for the storage you use.",
+    title: "Google Sheets API",
+    description: "Expose Google Sheet tabs as REST endpoints to read, append, update, and delete rows with pagination and access controls.",
   },
 ];
 

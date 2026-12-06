@@ -95,3 +95,33 @@ export interface ProviderCapabilities {
   supports_collections: boolean;
 }
 
+export interface SheetEndpoint {
+  id: number;
+  name: string;
+  slug: string;
+  spreadsheet_id: string;
+  tab_name: string;
+  is_public_sheet: boolean;
+  allow_get: boolean;
+  allow_post: boolean;
+  allow_put: boolean;
+  allow_delete: boolean;
+  read_requires_key: boolean;
+  is_active: boolean;
+  endpoint_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SheetEndpointCreate {
+  name: string;
+  sheet_url: string;
+  tab_name: string;
+  is_public_sheet: boolean;
+  allow_get: boolean;
+  allow_post: boolean;
+  allow_put: boolean;
+  allow_delete: boolean;
+  read_requires_key: boolean;
+}
+

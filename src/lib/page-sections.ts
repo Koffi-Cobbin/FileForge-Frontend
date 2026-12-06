@@ -16,6 +16,7 @@ export const DOC_SECTIONS: PageSection[] = [
   { id: "storage-api", label: "Storage API" },
   { id: "folders", label: "Folders" },
   { id: "collections", label: "Collections" },
+  { id: "google-sheets", label: "Google Sheets" },
   { id: "file-status", label: "File Status" },
   { id: "http-status", label: "HTTP Status Codes" },
 ];

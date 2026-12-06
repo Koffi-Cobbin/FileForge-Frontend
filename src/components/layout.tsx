@@ -2,7 +2,7 @@ import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/theme-provider";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { 
   LogOut, 
   User, 
@@ -21,10 +21,38 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { profile, logout } = useAuth();
   const { theme, setTheme } = useTheme();
+  const [activeSection, setActiveSection] = useState<string | null>(null);
 
   // Scroll to top on route change
   useEffect(() => {
     window.scrollTo(0, 0);
+  }, [location]);
+
+  useEffect(() => {
+    const sectionPage = SECTION_PAGES.find((page) => page.path === location);
+    if (!sectionPage) {
+      setActiveSection(null);
+      return;
+    }
+
+    const updateActiveSection = () => {
+      let activeId = sectionPage.sections[0]?.id ?? null;
+      for (const section of sectionPage.sections) {
+        const element = document.getElementById(section.id);
+        if (element && element.getBoundingClientRect().top <= 120) {
+          activeId = section.id;
+        }
+      }
+      setActiveSection(activeId);
+    };
+
+    updateActiveSection();
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("resize", updateActiveSection);
+    return () => {
+      window.removeEventListener("scroll", updateActiveSection);
+      window.removeEventListener("resize", updateActiveSection);
+    };
   }, [location]);
 
   const navItems = [
@@ -72,7 +100,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         { section: section.id },
                       );
                     };
-                    const className = "block rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+                    const isActiveSection = activeSection === section.id;
+                    const className = `block rounded-md px-3 py-1.5 text-sm transition-colors ${
+                      isActiveSection
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    }`;
 
                     return location === sectionPage.path ? (
                       <a
@@ -80,6 +113,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         href={`#${section.id}`}
                         onClick={trackSection}
                         className={className}
+                        aria-current={isActiveSection ? "location" : undefined}
                       >
                         {section.label}
                       </a>
@@ -89,6 +123,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
                         href={`${sectionPage.path}#${section.id}`}
                         onClick={trackSection}
                         className={className}
+                        aria-current={isActiveSection ? "location" : undefined}
                       >
                         {section.label}
                       </Link>
@@ -106,7 +141,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen flex bg-background">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex w-64 flex-col border-r bg-card px-4 py-6 sticky top-0 h-screen overflow-y-auto">
+      <aside className="hidden md:flex w-64 flex-col border-r bg-card px-4 py-6 sticky top-0 h-screen overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <NavLinks />
         
         <div className="mt-auto border-t pt-4 flex items-center justify-between">

@@ -4,7 +4,7 @@ import { useAppDetail } from "@/hooks/use-apps";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, Copy, Check, Plus, Settings, Key, AlertTriangle, Clock, Cloud, HardDrive, Database } from "lucide-react";
+import { ArrowLeft, Copy, Check, Plus, Settings, Key, AlertTriangle, Clock, Cloud, HardDrive, Database, TableProperties, Pencil, Trash2, Star, ExternalLink } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import { format, formatDistanceToNow, addDays } from "date-fns";
@@ -18,10 +18,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { toast } from "sonner";
-import { ApiKey, ApiKeyCreated } from "@/lib/types";
+import { ApiKey, ApiKeyCreated, AppProvider, SheetEndpoint, SheetEndpointCreate } from "@/lib/types";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { LucideIcon } from "lucide-react";
+import { ProviderDialog, SheetDialog } from "@/components/app-integration-dialogs";
 
 interface ProviderMeta {
   name: string;
@@ -58,11 +59,33 @@ type KeyFormValues = z.infer<typeof keySchema>;
 export default function AppDetail() {
   const [, params] = useRoute("/apps/:id");
   const appId = params?.id || "";
-  const { app, isLoadingApp, keys, isLoadingKeys, createKey, revokeKey } = useAppDetail(appId);
+  const {
+    app,
+    isLoadingApp,
+    keys,
+    isLoadingKeys,
+    providers,
+    isLoadingProviders,
+    sheets,
+    isLoadingSheets,
+    serviceAccount,
+    isLoadingServiceAccount,
+    createKey,
+    revokeKey,
+    upsertProvider,
+    deleteProvider,
+    createSheet,
+    updateSheet,
+    deleteSheet,
+  } = useAppDetail(appId);
   
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newKeyData, setNewKeyData] = useState<ApiKeyCreated | null>(null);
+  const [providerDialogOpen, setProviderDialogOpen] = useState(false);
+  const [editingProvider, setEditingProvider] = useState<AppProvider | null>(null);
+  const [sheetDialogOpen, setSheetDialogOpen] = useState(false);
+  const [editingSheet, setEditingSheet] = useState<SheetEndpoint | null>(null);
 
   const form = useForm<KeyFormValues>({
     resolver: zodResolver(keySchema),
@@ -108,6 +131,63 @@ export default function AppDetail() {
     });
   };
 
+  const handleSaveProvider = (
+    provider: string,
+    credentials: Record<string, string>,
+    isDefault: boolean,
+    isExisting: boolean
+  ) => {
+    upsertProvider.mutate(
+      { provider, data: { provider, credentials, is_default: isDefault }, isExisting },
+      {
+        onSuccess: () => {
+          toast.success(isExisting ? "Provider updated" : "Provider added");
+          setProviderDialogOpen(false);
+          setEditingProvider(null);
+        },
+        onError: () => toast.error("Failed to save provider credentials"),
+      }
+    );
+  };
+
+  const handleDeleteProvider = (provider: string) => {
+    deleteProvider.mutate(provider, {
+      onSuccess: () => toast.success("Provider removed"),
+      onError: () => toast.error("Failed to remove provider"),
+    });
+  };
+
+  const handleSaveSheet = (data: SheetEndpointCreate | Partial<SheetEndpoint>) => {
+    if (editingSheet) {
+      updateSheet.mutate(
+        { sheetId: editingSheet.id, data },
+        {
+          onSuccess: () => {
+            toast.success("Sheet endpoint updated");
+            setSheetDialogOpen(false);
+            setEditingSheet(null);
+          },
+          onError: () => toast.error("Failed to update sheet endpoint"),
+        }
+      );
+      return;
+    }
+    createSheet.mutate(data as SheetEndpointCreate, {
+      onSuccess: () => {
+        toast.success("Sheet endpoint created");
+        setSheetDialogOpen(false);
+      },
+      onError: () => toast.error("Failed to create sheet endpoint"),
+    });
+  };
+
+  const handleDeleteSheet = (sheetId: number) => {
+    deleteSheet.mutate(sheetId, {
+      onSuccess: () => toast.success("Sheet endpoint deleted"),
+      onError: () => toast.error("Failed to delete sheet endpoint"),
+    });
+  };
+
   const getKeyStatus = (key: ApiKey) => {
     if (!key.is_active) return { label: "Revoked", variant: "destructive" as const };
     if (key.expires_at) {
@@ -148,12 +228,18 @@ export default function AppDetail() {
             <p className="text-muted-foreground mt-1">{app.description || "No description"}</p>
           </div>
         </div>
-        <Link href={`/apps/${app.id}/settings`}>
-          <Button variant="outline">
-            <Settings className="mr-2 h-4 w-4" />
-            Settings
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => { setEditingSheet(null); setSheetDialogOpen(true); }}>
+            <TableProperties className="mr-2 h-4 w-4" />
+            Add Sheet
           </Button>
-        </Link>
+          <Link href={`/apps/${app.id}/settings`}>
+            <Button variant="outline">
+              <Settings className="mr-2 h-4 w-4" />
+              Settings
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <div className="grid md:grid-cols-3 gap-6">
@@ -294,14 +380,31 @@ export default function AppDetail() {
                 <CardTitle>Registered Providers</CardTitle>
                 <CardDescription>Storage backends linked to this app</CardDescription>
               </div>
-              <Link href={`/apps/${app.id}/settings`}>
-                <Button variant="ghost" size="sm" className="text-xs text-muted-foreground">Manage</Button>
-              </Link>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => { setEditingProvider(null); setProviderDialogOpen(true); }}
+                disabled={
+                  upsertProvider.isPending ||
+                  ["cloudinary", "google_drive"].every((providerId) =>
+                    providers?.some((provider) => provider.provider === providerId)
+                  )
+                }
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                Configure providers
+              </Button>
             </CardHeader>
             <CardContent>
-              {app.configured_providers && app.configured_providers.length > 0 ? (
+              {isLoadingProviders ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-16 w-full" />
+                  <Skeleton className="h-16 w-full" />
+                </div>
+              ) : providers && providers.length > 0 ? (
                 <div className="border rounded-md divide-y">
-                  {app.configured_providers.map((providerId: string) => {
+                  {providers.map((provider) => {
+                    const providerId = provider.provider;
                     const meta = PROVIDER_META[providerId] ?? {
                       name: providerId,
                       icon: Database,
@@ -319,19 +422,58 @@ export default function AppDetail() {
                           <div className="h-8 w-8 rounded-lg bg-muted flex items-center justify-center shrink-0">
                             <Icon className={`h-4 w-4 ${meta.iconColor}`} />
                           </div>
-                          <span className="font-medium">{meta.name}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">{meta.name}</span>
+                            {provider.is_default && (
+                              <Badge variant="secondary" className="text-xs gap-1">
+                                <Star className="h-2.5 w-2.5 text-amber-500" />
+                                Default
+                              </Badge>
+                            )}
+                          </div>
                         </div>
-                        <div className="flex gap-1.5">
-                          {meta.supportsFolders && (
-                            <Badge variant="outline" className="text-xs text-purple-600 border-purple-500/20 bg-purple-500/10">
-                              Folders
-                            </Badge>
-                          )}
-                          {meta.supportsCollections && (
-                            <Badge variant="outline" className="text-xs text-orange-600 border-orange-500/20 bg-orange-500/10">
-                              Collections
-                            </Badge>
-                          )}
+                        <div className="flex items-center gap-1.5">
+                          {meta.supportsFolders && <Badge variant="outline" className="text-xs">Folders</Badge>}
+                          {meta.supportsCollections && <Badge variant="outline" className="text-xs">Collections</Badge>}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label={`Edit ${meta.name} credentials`}
+                            onClick={() => { setEditingProvider(provider); setProviderDialogOpen(true); }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                aria-label={`Remove ${meta.name}`}
+                                disabled={deleteProvider.isPending}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Remove {meta.name}?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This deletes the stored credentials. Uploads using this provider will fail until credentials are added again.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => handleDeleteProvider(providerId)}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                  Remove
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </div>
                       </div>
                     );
@@ -341,9 +483,150 @@ export default function AppDetail() {
                 <div className="text-center py-10 border border-dashed rounded-md bg-muted/20">
                   <Database className="mx-auto h-8 w-8 text-muted-foreground/50 mb-3" />
                   <p className="text-muted-foreground">No providers configured yet.</p>
-                  <Link href={`/apps/${app.id}/settings`}>
-                    <Button variant="link" className="px-0 h-auto text-sm mt-1">Configure providers &rarr;</Button>
-                  </Link>
+                  <Button
+                    variant="link"
+                    className="px-0 h-auto text-sm mt-1"
+                    onClick={() => { setEditingProvider(null); setProviderDialogOpen(true); }}
+                  >
+                    Configure providers &rarr;
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <TableProperties className="h-4 w-4 text-green-600" />
+                  Google Sheets
+                </CardTitle>
+                <CardDescription>Expose sheet tabs through REST endpoints</CardDescription>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => { setEditingSheet(null); setSheetDialogOpen(true); }}
+                disabled={createSheet.isPending}
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add Sheet
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!isLoadingServiceAccount && serviceAccount && (
+                <div className="rounded-md border bg-muted/20 px-4 py-3">
+                  <p className="text-xs font-medium text-muted-foreground">Google service account</p>
+                  <code className="mt-1 block break-all text-xs">{serviceAccount}</code>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Share private sheets with this account as Viewer for reads or Editor for writes.
+                  </p>
+                </div>
+              )}
+              {isLoadingSheets ? (
+                <div className="space-y-3">
+                  <Skeleton className="h-20 w-full" />
+                  <Skeleton className="h-20 w-full" />
+                </div>
+              ) : sheets && sheets.length > 0 ? (
+                <div className="space-y-3">
+                  {sheets.map((sheet) => (
+                    <div key={sheet.id} className="border rounded-lg overflow-hidden">
+                      <div className="flex items-center justify-between gap-3 px-4 py-3 bg-muted/20">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-sm truncate">{sheet.name}</span>
+                            <Badge variant={sheet.is_active ? "secondary" : "outline"} className="text-xs">
+                              {sheet.is_active ? "Active" : "Inactive"}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-0.5">Tab: {sheet.tab_name}</p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label={`Edit ${sheet.name}`}
+                            onClick={() => { setEditingSheet(sheet); setSheetDialogOpen(true); }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                aria-label={`Delete ${sheet.name}`}
+                                disabled={deleteSheet.isPending}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Delete {sheet.name}?</AlertDialogTitle>
+                                <AlertDialogDescription>This removes the sheet endpoint and its API route.</AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => handleDeleteSheet(sheet.id)}
+                                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                                >
+                                  Delete
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
+                      </div>
+                      <div className="divide-y divide-border/40">
+                        <div className="flex items-center gap-2 px-4 py-2.5">
+                          <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{sheet.endpoint_url}</code>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 shrink-0"
+                            aria-label={`Copy endpoint for ${sheet.name}`}
+                            onClick={() => {
+                              navigator.clipboard.writeText(sheet.endpoint_url);
+                              toast.success("Endpoint copied");
+                            }}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </Button>
+                          <a href={sheet.endpoint_url} target="_blank" rel="noreferrer" title="Open endpoint">
+                            <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0">
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </Button>
+                          </a>
+                        </div>
+                        <div className="flex flex-wrap gap-2 px-4 py-2.5">
+                          {sheet.is_public_sheet && <Badge variant="outline" className="text-xs">Public reads</Badge>}
+                          {sheet.read_requires_key && <Badge variant="outline" className="text-xs">Keyed reads</Badge>}
+                          {sheet.allow_get && <Badge variant="outline" className="text-xs">GET</Badge>}
+                          {sheet.allow_post && <Badge variant="outline" className="text-xs">POST</Badge>}
+                          {sheet.allow_put && <Badge variant="outline" className="text-xs">PUT</Badge>}
+                          {sheet.allow_delete && <Badge variant="outline" className="text-xs">DELETE</Badge>}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-10 border border-dashed rounded-md bg-muted/20">
+                  <TableProperties className="mx-auto h-8 w-8 text-muted-foreground/50 mb-3" />
+                  <p className="text-muted-foreground text-sm">No sheet endpoints configured yet.</p>
+                  <Button
+                    variant="link"
+                    className="px-0 h-auto text-sm mt-1"
+                    onClick={() => { setEditingSheet(null); setSheetDialogOpen(true); }}
+                  >
+                    Connect a Google Sheet &rarr;
+                  </Button>
                 </div>
               )}
             </CardContent>
@@ -400,6 +683,22 @@ export default function AppDetail() {
           </Card>
         </div>
       </div>
+
+      <ProviderDialog
+        open={providerDialogOpen}
+        onClose={() => { setProviderDialogOpen(false); setEditingProvider(null); }}
+        existing={editingProvider}
+        configuredProviders={providers?.map((provider) => provider.provider) ?? []}
+        onSave={handleSaveProvider}
+        isPending={upsertProvider.isPending}
+      />
+      <SheetDialog
+        open={sheetDialogOpen}
+        onClose={() => { setSheetDialogOpen(false); setEditingSheet(null); }}
+        existing={editingSheet}
+        onSave={handleSaveSheet}
+        isPending={createSheet.isPending || updateSheet.isPending}
+      />
 
       {/* ONE-TIME REVEAL MODAL */}
       <Dialog 

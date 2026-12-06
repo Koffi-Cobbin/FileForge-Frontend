@@ -389,6 +389,75 @@ Sync: blocks until the provider upload finishes — no polling needed. Returns 5
   },
 ];
 
+const SHEET_ENDPOINTS: Endpoint[] = [
+  {
+    method: "GET",
+    path: "/api/sheets/{slug}/",
+    description: "Read a sheet with pagination and optional column filters.",
+    note: "GET is anonymous by default. If the endpoint has read_requires_key enabled, send the owning App's API key.",
+    request: `GET /api/sheets/people/?limit=100&offset=0`,
+    response: `{
+  "count": 2,
+  "results": [
+    { "_id": 2, "Name": "Ada", "Age": "36" },
+    { "_id": 3, "Name": "Grace", "Age": "40" }
+  ]
+}`,
+  },
+  {
+    method: "GET",
+    path: "/api/sheets/{slug}/{row_id}/",
+    description: "Read a single row. Row IDs are Google Sheets row numbers, starting at 2.",
+    response: `{
+  "_id": 2,
+  "Name": "Ada",
+  "Age": "36"
+}`,
+  },
+  {
+    method: "POST",
+    path: "/api/sheets/{slug}/",
+    description: "Append a row. Include column names from the sheet's first row.",
+    request: `POST /api/sheets/people/
+Authorization: Bearer ffk_YOUR_API_KEY
+Content-Type: application/json
+
+{
+  "Name": "Ada",
+  "Age": "36"
+}`,
+    response: `// 201 Created
+{
+  "_id": 4,
+  "Name": "Ada",
+  "Age": "36"
+}`,
+  },
+  {
+    method: "PUT",
+    path: "/api/sheets/{slug}/{row_id}/",
+    description: "Update only the supplied columns in a row.",
+    request: `PUT /api/sheets/people/2/
+Authorization: Bearer ffk_YOUR_API_KEY
+Content-Type: application/json
+
+{
+  "Age": "37"
+}`,
+    response: `{
+  "_id": 2,
+  "Name": "Ada",
+  "Age": "37"
+}`,
+  },
+  {
+    method: "DELETE",
+    path: "/api/sheets/{slug}/{row_id}/",
+    description: "Delete a row. The header row (row 1) cannot be changed or deleted.",
+    note: "Returns 204 No Content on success. Row IDs may shift after deletion, so do not treat them as permanent identifiers.",
+  },
+];
+
 // ── Folder Endpoints ──────────────────────────────────────────────────────
 
 const FOLDER_ENDPOINTS: Endpoint[] = [
@@ -870,6 +939,93 @@ export default function Docs() {
               ))}
             </section>
 
+            {/* Google Sheets */}
+            <section id="google-sheets" className="space-y-4 scroll-mt-20">
+              <SectionHeader
+                title="Google Sheets"
+                subtitle="Expose a Google Sheets tab as an API endpoint for reading and writing rows."
+              />
+              <p className="text-sm text-muted-foreground">
+                Create and manage sheet endpoints from the App Detail page in the console. Each endpoint has a unique slug, such as{" "}
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">/api/sheets/people/</code>.
+              </p>
+
+              <Card className="border-amber-500/30 bg-amber-500/5">
+                <CardContent className="space-y-2 pt-4 pb-4 text-xs leading-relaxed text-muted-foreground">
+                  <p>
+                    <span className="font-semibold text-foreground">Access:</span>{" "}
+                    GET requests are public unless the endpoint requires an API key. Writes always require the owning App&apos;s API key, passed as{" "}
+                    <code className="rounded bg-muted px-1 font-mono">Authorization: Bearer ffk_YOUR_API_KEY</code>.
+                    Keep API keys on your server and never expose them in browser code.
+                  </p>
+                  <p>
+                    <span className="font-semibold text-foreground">Google permissions:</span>{" "}
+                    Public sheets must be publicly accessible. For private sheets, share the sheet with the service-account email shown in the App Detail page.
+                    Grant Viewer access for reads and Editor access for writes.
+                  </p>
+                  <p>
+                    <span className="font-semibold text-foreground">Data format:</span>{" "}
+                    The first row contains unique, non-empty column names. Values are returned as strings. Each row has an{" "}
+                    <code className="rounded bg-muted px-1 font-mono">_id</code> (the Google Sheets row number, starting at 2); IDs can shift after deletions.
+                    Writes use RAW input mode, so cell values are not evaluated as formulas.
+                  </p>
+                </CardContent>
+              </Card>
+
+              <div className="space-y-2">
+                <h3 className="text-sm font-semibold">Sheet data endpoints</h3>
+                {SHEET_ENDPOINTS.map((ep) => (
+                  <EndpointCard key={`${ep.method}-${ep.path}`} ep={ep} />
+                ))}
+              </div>
+
+              <Card className="bg-muted/20 border-border/60">
+                <CardContent className="space-y-3 pt-5 pb-5">
+                  <h3 className="text-sm font-semibold">Pagination, filters, and limits</h3>
+                  <p className="text-xs text-muted-foreground">
+                    List reads accept <code className="rounded bg-muted px-1 font-mono">limit</code> (default 100, maximum 1000 by default) and{" "}
+                    <code className="rounded bg-muted px-1 font-mono">offset</code> (default 0). Add a query parameter named after a column to filter by an exact value; filter values are case-insensitive.
+                    Unknown columns and invalid pagination values return 400.
+                  </p>
+                  <GuideCard number="1" title="Paginate and filter sheet rows">
+                    <CodeBlock
+                      label="Request — first page (2 rows)"
+                      code={`GET /api/sheets/people/?limit=2&offset=0
+Authorization: Bearer ffk_YOUR_API_KEY`}
+                    />
+                    <CodeBlock
+                      label="Response — 200 OK"
+                      code={`{
+  "count": 3,
+  "results": [
+    { "_id": 2, "Name": "Ada", "Status": "active" },
+    { "_id": 3, "Name": "Grace", "Status": "active" }
+  ]
+}`}
+                    />
+                    <CodeBlock
+                      label="Request — next page, filter by column"
+                      code={`GET /api/sheets/people/?Status=active&limit=2&offset=2
+Authorization: Bearer ffk_YOUR_API_KEY`}
+                    />
+                    <CodeBlock
+                      label="Response — 200 OK"
+                      code={`{
+  "count": 3,
+  "results": [
+    { "_id": 4, "Name": "Linus", "Status": "active" }
+  ]
+}`}
+                    />
+                  </GuideCard>
+                  <p className="text-xs text-muted-foreground">
+                    Sheets are limited to 50 columns and 10,000 data rows. Write requests accept JSON objects (up to 200 fields and 100 KB); individual string cell values are limited to 50,000 characters.
+                  </p>
+                </CardContent>
+              </Card>
+
+            </section>
+
             {/* File Status */}
             <section id="file-status" className="space-y-4 scroll-mt-20">
               <SectionHeader
@@ -919,8 +1075,13 @@ export default function Docs() {
                   ["401", "Unauthorized",             "Missing, invalid, revoked, or expired API key."],
                   ["403", "Forbidden",                "Valid auth but insufficient permissions for this resource."],
                   ["404", "Not Found",                "Resource not found or belongs to a different App."],
-                  ["413", "Request Entity Too Large",  "File exceeds the upload size limit or sync threshold."],
-                  ["502", "Bad Gateway",              "The underlying provider returned an error."],
+                  ["405", "Method Not Allowed",       "The method is disabled for this sheet endpoint."],
+                  ["409", "Conflict",                 "Spreadsheet write lock timed out; retry the request."],
+                  ["413", "Request Entity Too Large",  "File, sheet, or request body exceeds its size limit."],
+                  ["429", "Too Many Requests",         "Rate limit exceeded."],
+                  ["502", "Bad Gateway",              "The external provider or Google Sheets returned an error."],
+                  ["503", "Service Unavailable",      "Google Sheets quota is exhausted."],
+                  ["504", "Gateway Timeout",          "Google Sheets did not respond before the timeout."],
                 ].map(([code, name, desc], i) => (
                   <div key={code} className={`flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 text-sm sm:flex-nowrap sm:gap-4 ${i % 2 === 0 ? "bg-muted/10" : "bg-card"}`}>
                     <code className={`shrink-0 font-mono font-bold w-10 ${
@@ -947,7 +1108,7 @@ export default function Docs() {
       <PublicNav extra={<Badge variant="outline" className="text-xs">Docs</Badge>} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 flex">
         {/* Desktop Sidebar */}
-        <aside className="hidden lg:block w-56 shrink-0 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto py-8 pr-4">
+        <aside className="hidden lg:block w-56 shrink-0 sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-8 pr-4">
           <DocsSidebar activeSection={activeSection} />
         </aside>
 
