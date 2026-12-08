@@ -709,7 +709,22 @@ export default function AppSettings() {
           {!isLoadingServiceAccount && serviceAccount && (
             <div className="rounded-md border bg-muted/20 px-4 py-3">
               <p className="text-xs font-medium text-muted-foreground">Google service account</p>
-              <code className="mt-1 block text-xs break-all">{serviceAccount}</code>
+              <div className="mt-1 flex items-center gap-2">
+                <code className="min-w-0 flex-1 break-all text-xs">{serviceAccount}</code>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0"
+                  aria-label="Copy service account email"
+                  title="Copy service account email"
+                  onClick={() => {
+                    navigator.clipboard.writeText(serviceAccount);
+                    toast.success("Service account email copied");
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                </Button>
+              </div>
               <p className="mt-2 text-xs text-muted-foreground">
                 Share private sheets with this account as Viewer for reads or Editor for writes.
               </p>
