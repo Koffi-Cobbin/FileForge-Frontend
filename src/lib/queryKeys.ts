@@ -11,4 +11,7 @@ export const queryKeys = {
     sheetServiceAccount: (appId: string | number) => ["apps", appId.toString(), "sheets", "service-account"] as const,
   },
   health: ["health"] as const,
+  providers: {
+    public: ["providers", "public"] as const,
+  },
 };

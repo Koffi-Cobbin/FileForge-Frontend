@@ -1,6 +1,8 @@
 import { queryKeys } from "./queryKeys";
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://fileforge1.pythonanywhere.com";
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || "https://fileforge1.pythonanywhere.com"
+).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;
@@ -43,7 +45,7 @@ async function refreshToken(): Promise<string> {
   const refresh = getRefreshToken();
   if (!refresh) throw new Error("No refresh token available");
 
-  const res = await fetch(`${BASE_URL}/auth/token/refresh/`, {
+  const res = await fetch(`${API_BASE_URL}/auth/token/refresh/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ refresh }),
@@ -64,7 +66,7 @@ export async function apiFetch<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
-  const url = `${BASE_URL}${endpoint}`;
+  const url = `${API_BASE_URL}${endpoint}`;
 
   let access = getAccessToken();
 

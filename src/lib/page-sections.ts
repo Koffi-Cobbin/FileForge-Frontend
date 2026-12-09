@@ -1,13 +1,19 @@
+import { PROVIDER_DETAILS } from "./provider-details";
+
 export interface PageSection {
   id: string;
   label: string;
 }
 
+const PROVIDER_PAGE_SECTIONS: PageSection[] = PROVIDER_DETAILS.map((provider) => ({
+  id: provider.sectionId,
+  label: provider.name,
+}));
+
 export const PROVIDER_SECTIONS: PageSection[] = [
   { id: "overview", label: "Overview" },
   { id: "how-it-works", label: "How It Works" },
-  { id: "cloudinary", label: "Cloudinary" },
-  { id: "google-drive", label: "Google Drive" },
+  ...PROVIDER_PAGE_SECTIONS,
 ];
 
 export const DOC_SECTIONS: PageSection[] = [

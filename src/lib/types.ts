@@ -95,6 +95,10 @@ export interface ProviderCapabilities {
   supports_collections: boolean;
 }
 
+export interface ProvidersResponse {
+  providers: ProviderCapabilities[];
+}
+
 export interface SheetEndpoint {
   id: number;
   name: string;

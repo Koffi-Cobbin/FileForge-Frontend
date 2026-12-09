@@ -1,5 +1,6 @@
 import { useRoute, useLocation, Link } from "wouter";
 import { useAppDetail } from "@/hooks/use-apps";
+import { useProviders } from "@/hooks/use-providers";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ArrowLeft, AlertTriangle, Cloud, HardDrive, Database, Plus, Trash2, Pencil, Star, TableProperties, Copy, ExternalLink } from "lucide-react";
-import { useForm, SubmitHandler } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { toast } from "sonner";
@@ -98,11 +99,12 @@ interface ProviderDialogProps {
   onClose: () => void;
   existing: AppProvider | null;
   configuredProviders: string[];
+  availableProviders: string[];
   onSave: (provider: string, credentials: Record<string, string>, isDefault: boolean, isExisting: boolean) => void;
   isPending: boolean;
 }
 
-function ProviderDialog({ open, onClose, existing, configuredProviders, onSave, isPending }: ProviderDialogProps) {
+function ProviderDialog({ open, onClose, existing, configuredProviders, availableProviders, onSave, isPending }: ProviderDialogProps) {
   const isEditing = !!existing;
   const [selectedProvider, setSelectedProvider] = useState(existing?.provider ?? "");
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -137,7 +139,7 @@ function ProviderDialog({ open, onClose, existing, configuredProviders, onSave, 
     onSave(selectedProvider, credentials, isDefault, isEditing);
   };
 
-  const availableToAdd = AVAILABLE_PROVIDERS.filter(
+  const availableToAdd = availableProviders.filter(
     (p) => !configuredProviders.includes(p) || p === existing?.provider
   );
 
@@ -299,7 +301,7 @@ function SheetDialog({ open, onClose, existing, onSave, isPending }: SheetDialog
         <DialogHeader>
           <DialogTitle>{existing ? "Edit Sheet Endpoint" : "Add Sheet Endpoint"}</DialogTitle>
           <DialogDescription>
-            Expose a tab in a Google Sheet through FileForge's REST API.
+            Expose a tab in a Google Sheet through FileForge&apos;s REST API.
           </DialogDescription>
         </DialogHeader>
 
@@ -370,6 +372,13 @@ export default function AppSettings() {
     updateSheet,
     deleteSheet,
   } = useAppDetail(appId);
+  const { data: providerRegistry } = useProviders();
+  const registryProviderIds = providerRegistry?.providers
+    .map((provider) => provider.name)
+    .filter((provider) => Boolean(PROVIDER_FIELDS[provider]));
+  const availableProviderIds = registryProviderIds?.length
+    ? registryProviderIds
+    : AVAILABLE_PROVIDERS;
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
   const [providerDialogOpen, setProviderDialogOpen] = useState(false);
   const [editingProvider, setEditingProvider] = useState<AppProvider | null>(null);
@@ -512,7 +521,7 @@ export default function AppSettings() {
   if (!app) return <div>App not found</div>;
 
   const configuredProviderIds = providers?.map((p) => p.provider) ?? [];
-  const allProvidersConfigured = AVAILABLE_PROVIDERS.every((p) => configuredProviderIds.includes(p));
+  const allProvidersConfigured = availableProviderIds.every((p) => configuredProviderIds.includes(p));
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -533,7 +542,7 @@ export default function AppSettings() {
         <form onSubmit={form.handleSubmit(onSubmit)}>
           <CardHeader>
             <CardTitle>General Settings</CardTitle>
-            <CardDescription>Update your application's basic information.</CardDescription>
+            <CardDescription>Update your application&apos;s basic information.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="space-y-2">
@@ -905,6 +914,7 @@ export default function AppSettings() {
         onClose={() => { setProviderDialogOpen(false); setEditingProvider(null); }}
         existing={editingProvider}
         configuredProviders={configuredProviderIds}
+        availableProviders={availableProviderIds}
         onSave={handleSaveProvider}
         isPending={upsertProvider.isPending}
       />

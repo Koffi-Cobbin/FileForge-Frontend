@@ -1,12 +1,13 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { useState, useEffect } from "react";
 import { BookText } from "lucide-react";
 import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
 import { DOC_SECTIONS } from "@/lib/page-sections";
+import { API_BASE_URL } from "@/lib/api";
 import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -16,6 +17,7 @@ interface Endpoint {
   method: Method;
   path: string;
   description: string;
+  auth?: "public" | "api-key";
   note?: string;
   request?: string;
   response?: string;
@@ -77,6 +79,14 @@ function EndpointCard({ ep }: { ep: Endpoint }) {
         className={`w-full text-left px-5 py-4 flex items-center gap-3 bg-card hover:bg-muted/30 transition-colors ${hasDetails ? "cursor-pointer" : "cursor-default"}`}
       >
         <MethodBadge method={ep.method} />
+        {ep.auth === "public" && (
+          <Badge
+            variant="outline"
+            className="shrink-0 border-emerald-500/20 bg-emerald-500/10 text-xs text-emerald-600"
+          >
+            Public
+          </Badge>
+        )}
         <code className="min-w-0 flex-1 break-all text-sm font-mono font-semibold text-foreground sm:flex-none sm:max-w-[55%] sm:break-normal">{ep.path}</code>
         <span className="hidden min-w-0 flex-1 text-sm text-muted-foreground sm:block">{ep.description}</span>
         {hasDetails && (
@@ -143,6 +153,7 @@ const STORAGE_ENDPOINTS: Endpoint[] = [
     method: "GET",
     path: "/api/health/",
     description: "Liveness probe — no authentication required.",
+    auth: "public",
     response: `{
   "status": "ok",
   "providers": ["cloudinary", "google_drive"]
@@ -151,18 +162,22 @@ const STORAGE_ENDPOINTS: Endpoint[] = [
   {
     method: "GET",
     path: "/api/providers/",
-    description: "List registered providers and their capabilities.",
+    description: "Public — list registered providers and their capabilities. No authentication required.",
+    auth: "public",
+    note: "Provider capabilities are global and contain no App-specific data, so this endpoint does not require an API key.",
     response: `{
   "providers": [
     {
       "name": "cloudinary",
       "supports_direct_upload": true,
+      "supports_streaming": false,
       "supports_folders": true,
       "supports_collections": true
     },
     {
       "name": "google_drive",
       "supports_direct_upload": true,
+      "supports_streaming": true,
       "supports_folders": true,
       "supports_collections": false
     }
@@ -644,14 +659,26 @@ export default function Docs() {
             </p>
           </div>
 
+          {/* Base URL */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">API Base URL</span>
+              <Badge variant="outline" className="text-xs">All endpoints</Badge>
+            </div>
+            <CodeBlock label="Base URL" code={API_BASE_URL} />
+            <p className="text-xs text-muted-foreground">
+              Every API path in this documentation is relative to this host.
+            </p>
+          </div>
+
             {/* Authentication */}
             <section id="authentication" className="space-y-4 scroll-mt-20">
               <SectionHeader
                 title="Authentication"
-                subtitle="FileForge uses API key authentication for all storage operations."
+                subtitle="FileForge uses API key authentication for authenticated storage operations."
               />
               <p className="text-muted-foreground text-sm">
-                FileForge exposes the storage API with API key authentication scheme.
+                Most storage operations require an API key. Health and provider discovery are public.
               </p>
               <div className="grid sm:grid-cols-2 gap-4">
                 <Card className="bg-muted/20 border-border/60">
@@ -669,12 +696,29 @@ export default function Docs() {
                     </code>
                   </CardContent>
                 </Card>
+                <Card className="bg-muted/20 border-border/60">
+                  <CardContent className="pt-5 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Discovery</span>
+                      <Badge variant="outline" className="border-emerald-500/20 bg-emerald-500/10 text-xs text-emerald-600">Public</Badge>
+                    </div>
+                    <p className="text-sm font-semibold">/api/health/ and /api/providers/</p>
+                    <p className="text-xs text-muted-foreground">
+                      Check API liveness and discover provider capabilities without an API key.
+                    </p>
+                    <code className="block text-xs font-mono bg-muted/60 rounded px-3 py-2 mt-2">
+                      No Authorization header required
+                    </code>
+                  </CardContent>
+                </Card>
               </div>
               <Card className="border-amber-500/30 bg-amber-500/5">
                 <CardContent className="pt-4 pb-4">
                   <p className="text-xs text-muted-foreground leading-relaxed">
                     <span className="font-semibold text-foreground">Note:</span>{" "}
-                    Never make storage API calls from a browser; always proxy through your own backend.
+                    Never make authenticated storage API calls from a browser; always proxy them through your own backend.
+                    The public discovery endpoints <code className="rounded bg-muted px-1 font-mono">/api/health/</code> and{" "}
+                    <code className="rounded bg-muted px-1 font-mono">/api/providers/</code> are safe to call directly and require no API key.
                   </p>
                 </CardContent>
               </Card>
@@ -768,7 +812,7 @@ export default function Docs() {
               {/* How to upload to a folder */}
               <GuideCard number="1" title="How to Upload a File to a Folder">
                 <p className="text-sm text-muted-foreground">
-                  Add the <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">folder</code> parameter to your upload request. The folder is created automatically if it doesn't exist.
+                  Add the <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">folder</code> parameter to your upload request. The folder is created automatically if it doesn&apos;t exist.
                 </p>
                 <CodeBlock
                   label="Request — POST /api/files/"

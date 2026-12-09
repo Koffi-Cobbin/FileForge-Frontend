@@ -1,97 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { CheckCircle, XCircle, Cloud, HardDrive, Zap, Upload, RefreshCw, Server } from "lucide-react";
+import { CheckCircle, XCircle, Zap, Upload, RefreshCw, Server, ArrowUpRight, Radio } from "lucide-react";
 import { useState, useEffect } from "react";
-import { useLocation } from "wouter";
-import type { HealthStatus } from "@/lib/types";
+import { Link, useLocation } from "wouter";
+import type { ProviderCapabilities } from "@/lib/types";
 import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
 import { PROVIDER_SECTIONS } from "@/lib/page-sections";
+import { PROVIDER_DETAILS, PROVIDER_DETAILS_BY_ID, type ProviderDetail } from "@/lib/provider-details";
+import { useProviders } from "@/hooks/use-providers";
 import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://fileforge1.pythonanywhere.com";
-
-async function fetchHealth(): Promise<HealthStatus> {
-  const res = await fetch(`${BASE_URL}/api/health/`);
-  if (!res.ok) throw new Error("Failed to fetch provider status");
-  return res.json();
-}
-
-// ── Types ──────────────────────────────────────────────────────────────────
-
-interface ProviderDetail {
-  id: string;
-  name: string;
-  tagline: string;
-  description: string;
-  icon: React.ElementType;
-  iconColor: string;
-  supportsDirectUpload: boolean;
-  supportsFolders: boolean;
-  supportsCollections: boolean;
-  supportedTypes: string[];
-  credentials: { field: string; description: string }[];
-  notes: string[];
-}
-
 // ── Navigation ─────────────────────────────────────────────────────────────
-
-// ── Data ───────────────────────────────────────────────────────────────────
-
-const PROVIDER_DETAILS: ProviderDetail[] = [
-  {
-    id: "cloudinary",
-    name: "Cloudinary",
-    tagline: "Media management & delivery",
-    description:
-      "Cloudinary is a cloud-based media platform optimised for images and videos. It handles upload, storage, transformation, and CDN delivery. FileForge uses the Cloudinary Upload API to store files and can return a permanent CDN URL once upload completes.",
-    icon: Cloud,
-    iconColor: "text-blue-500",
-    supportsDirectUpload: true,
-    supportsFolders: true,
-    supportsCollections: true,
-    supportedTypes: ["Images (JPEG, PNG, GIF, WebP, AVIF, …)", "Videos (MP4, MOV, AVI, …)", "Raw files (PDF, ZIP, CSV, …)"],
-    credentials: [
-      { field: "cloud_name", description: "Your Cloudinary cloud name, visible in the Cloudinary dashboard." },
-      { field: "api_key", description: "API key from Cloudinary → Settings → API Keys." },
-      { field: "api_secret", description: "API secret paired with your API key. Treat this like a password." },
-    ],
-    notes: [
-      "Files are stored under your Cloudinary account and count toward your Cloudinary plan limits.",
-      "Direct upload (large files) uses Cloudinary's signed upload flow — FileForge generates the signature server-side so your secret is never exposed.",
-      "Returned URLs are permanent Cloudinary CDN links (res.cloudinary.com/…).",
-      "Supports folders for organising files in a hierarchy and collections for grouping related assets.",
-    ],
-  },
-  {
-    id: "google_drive",
-    name: "Google Drive",
-    tagline: "Cloud file storage by Google",
-    description:
-      "Google Drive is Google's general-purpose file storage. FileForge integrates via OAuth 2.0, using a refresh token to upload files on behalf of a Google account without requiring interactive sign-in at upload time. Files are stored in your Drive and can optionally be organised into a specific folder.",
-    icon: HardDrive,
-    iconColor: "text-green-500",
-    supportsDirectUpload: true,
-    supportsFolders: true,
-    supportsCollections: false,
-    supportedTypes: ["Any file type (Drive stores files in their original format)"],
-    credentials: [
-      { field: "oauth2_client_id",     description: "The OAuth 2.0 Client ID from Google Cloud Console → APIs & Services → Credentials." },
-      { field: "oauth2_client_secret", description: "The OAuth 2.0 Client Secret paired with your Client ID. Treat this like a password." },
-      { field: "oauth2_refresh_token", description: "A long-lived refresh token obtained by completing the OAuth consent flow for your Google account. FileForge uses this to mint short-lived access tokens." },
-      { field: "folder_id",            description: "(Optional) The ID of the Drive folder to upload into. Leave blank to upload to the root of the authorised account." },
-    ],
-    notes: [
-      "Create an OAuth 2.0 Client ID of type 'Web application' or 'Desktop app' in Google Cloud Console and enable the Google Drive API.",
-      "Complete the OAuth consent flow once to obtain a refresh token — tools like the OAuth Playground or a one-time local script can generate this for you.",
-      "The refresh token grants Drive access to the authorised Google account; restrict the folder permissions if you want to limit scope.",
-      "Storage counts against the Google Drive quota of the authorised account.",
-      "Supports folders for organising files in a hierarchy.",
-    ],
-  },
-];
 
 // ── Sidebar ────────────────────────────────────────────────────────────────
 
@@ -126,10 +47,45 @@ function StatusDot({ active }: { active: boolean }) {
   );
 }
 
-function ProviderCard({ detail, active }: { detail: ProviderDetail; active: boolean | null }) {
+function CapabilityBadges({ capabilities }: { capabilities: ProviderCapabilities }) {
+  return (
+    <>
+      {capabilities.supports_direct_upload && (
+        <Badge variant="outline" className="text-xs gap-1 text-blue-600 border-blue-500/20 bg-blue-500/10">
+          <Zap className="h-3 w-3" /> Direct upload
+        </Badge>
+      )}
+      {capabilities.supports_folders && (
+        <Badge variant="outline" className="text-xs gap-1 text-purple-600 border-purple-500/20 bg-purple-500/10">
+          Folders
+        </Badge>
+      )}
+      {capabilities.supports_collections && (
+        <Badge variant="outline" className="text-xs gap-1 text-orange-600 border-orange-500/20 bg-orange-500/10">
+          Collections
+        </Badge>
+      )}
+      {capabilities.supports_streaming && (
+        <Badge variant="outline" className="text-xs gap-1 text-emerald-600 border-emerald-500/20 bg-emerald-500/10">
+          <Radio className="h-3 w-3" /> Streaming
+        </Badge>
+      )}
+    </>
+  );
+}
+
+function ProviderCard({
+  detail,
+  capabilities,
+  available,
+}: {
+  detail: ProviderDetail;
+  capabilities: ProviderCapabilities;
+  available: boolean | null;
+}) {
   const Icon = detail.icon;
   return (
-    <Card className={`border-border/60 ${active === false ? "opacity-60" : ""}`}>
+    <Card className={`border-border/60 ${available === false ? "opacity-60" : ""}`}>
       <CardHeader className="pb-3">
         <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -139,10 +95,10 @@ function ProviderCard({ detail, active }: { detail: ProviderDetail; active: bool
             <div className="min-w-0">
               <CardTitle className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
                 {detail.name}
-                {active !== null && (
+                {available !== null && (
                   <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
-                    <StatusDot active={active} />
-                    {active ? "Active" : "Not available"}
+                    <StatusDot active={available} />
+                    {available ? "Available" : "Not available"}
                   </span>
                 )}
               </CardTitle>
@@ -150,21 +106,7 @@ function ProviderCard({ detail, active }: { detail: ProviderDetail; active: bool
             </div>
           </div>
           <div className="flex min-w-0 flex-wrap gap-1.5">
-            {detail.supportsDirectUpload && (
-              <Badge variant="outline" className="text-xs gap-1 text-blue-600 border-blue-500/20 bg-blue-500/10">
-                <Zap className="h-3 w-3" /> Direct upload
-              </Badge>
-            )}
-            {detail.supportsFolders && (
-              <Badge variant="outline" className="text-xs gap-1 text-purple-600 border-purple-500/20 bg-purple-500/10">
-                Folders
-              </Badge>
-            )}
-            {detail.supportsCollections && (
-              <Badge variant="outline" className="text-xs gap-1 text-orange-600 border-orange-500/20 bg-orange-500/10">
-                Collections
-              </Badge>
-            )}
+            <CapabilityBadges capabilities={capabilities} />
           </div>
         </div>
       </CardHeader>
@@ -186,7 +128,8 @@ function ProviderCard({ detail, active }: { detail: ProviderDetail; active: bool
 
         {/* Required credentials */}
         <div>
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Credentials</h4>
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">Credentials</h4>
+          <p className="text-xs text-muted-foreground mb-2">{detail.credentialNote}</p>
           <div className="divide-y divide-border/50 rounded-lg border border-border/60 overflow-hidden">
             {detail.credentials.map((c) => (
               <div key={c.field} className="flex items-start gap-3 px-4 py-3 bg-muted/10 text-sm">
@@ -209,6 +152,17 @@ function ProviderCard({ detail, active }: { detail: ProviderDetail; active: bool
             ))}
           </ul>
         </div>
+
+        <div className="border-t border-border/60 pt-4">
+          <Link
+            href="/docs"
+            onClick={() => trackGoogleAnalyticsEvent("docs_section_opened", { source: "providers", provider: detail.id })}
+            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+          >
+            View provider documentation
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        </div>
       </CardContent>
     </Card>
   );
@@ -216,19 +170,60 @@ function ProviderCard({ detail, active }: { detail: ProviderDetail; active: bool
 
 // ── Page ───────────────────────────────────────────────────────────────────
 
+function detailToCapabilities(detail: ProviderDetail): ProviderCapabilities {
+  return {
+    name: detail.id,
+    supports_direct_upload: detail.supportsDirectUpload,
+    supports_streaming: detail.supportsStreaming,
+    supports_folders: detail.supportsFolders,
+    supports_collections: detail.supportsCollections,
+  };
+}
+
+function GenericProviderCard({ capabilities }: { capabilities: ProviderCapabilities }) {
+  return (
+    <Card className="border-border/60">
+      <CardHeader className="pb-3">
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center shrink-0">
+              <Server className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="min-w-0">
+              <CardTitle className="text-base">{capabilities.name}</CardTitle>
+              <p className="text-xs text-muted-foreground mt-0.5">Storage provider</p>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-wrap gap-1.5">
+            <CapabilityBadges capabilities={capabilities} />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          This provider is registered with FileForge. Detailed credential guidance for it is not available on this page yet.
+        </p>
+        <Link
+          href="/docs"
+          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
+          View API documentation
+          <ArrowUpRight className="h-4 w-4" />
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Providers() {
   const [location] = useLocation();
-  const { data: health, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: ["health"],
-    queryFn: fetchHealth,
-    staleTime: 60_000,
-  });
+  const { data, isLoading, isError, refetch, isFetching } = useProviders();
 
   const { profile } = useAuth();
   const [activeSection, setActiveSection] = useState("overview");
   const isLoggedIn = !!profile;
 
-  const activeProviders = health?.providers ?? null;
+  const liveProviders = data?.providers ?? null;
 
   // Scroll to top on route change
   useEffect(() => {
@@ -289,7 +284,7 @@ export default function Providers() {
                 className="flex items-center gap-1.5 self-start text-xs text-muted-foreground hover:text-foreground transition-colors sm:mt-1 sm:shrink-0"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
-                {isFetching ? "Checking…" : "Refresh status"}
+                {isFetching ? "Refreshing…" : "Refresh providers"}
               </button>
             </div>
 
@@ -298,7 +293,7 @@ export default function Providers() {
                 <Card className="border-destructive/30 bg-destructive/5 mt-6">
                   <CardContent className="pt-4 pb-4">
                     <p className="text-sm text-muted-foreground">
-                      Could not reach the FileForge API to check live provider status. The details below are still accurate.
+                      Could not reach the FileForge API to load live provider capabilities. Showing the documented providers below.
                     </p>
                   </CardContent>
                 </Card>
@@ -307,19 +302,19 @@ export default function Providers() {
               {isLoading && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground mt-6">
                   <RefreshCw className="h-4 w-4 animate-spin" />
-                  Checking live provider status…
+                  Loading provider capabilities…
                 </div>
               )}
 
-              {health && (
+              {data && (
                 <Card className="border-emerald-500/30 bg-emerald-500/5 mt-6">
                   <CardContent className="pt-4 pb-4 flex items-center gap-3">
                     <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0" />
                     <p className="text-sm text-muted-foreground">
-                      <span className="font-semibold text-foreground">API is healthy.</span>{" "}
-                      {activeProviders?.length
-                        ? `${activeProviders.length} provider${activeProviders.length !== 1 ? "s" : ""} currently active: ${activeProviders.join(", ")}.`
-                        : "No providers reported active."}
+                      <span className="font-semibold text-foreground">Provider registry reachable.</span>{" "}
+                      {liveProviders?.length
+                        ? `${liveProviders.length} provider${liveProviders.length !== 1 ? "s" : ""} available: ${liveProviders.map((provider) => provider.name).join(", ")}.`
+                        : "No providers are currently registered."}
                     </p>
                   </CardContent>
                 </Card>
@@ -348,7 +343,7 @@ export default function Providers() {
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                      Organise files into a folder hierarchy. Upload files to specific folders (e.g., "products/shoes")
+                      Organise files into a folder hierarchy. Upload files to specific folders (e.g., &quot;products/shoes&quot;)
                       and list folder contents. Creates folders automatically when uploading to a new path.
                     </p>
                   </CardContent>
@@ -361,7 +356,7 @@ export default function Providers() {
                       </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground leading-relaxed">
-                      Group related files into virtual collections (e.g., "Summer Campaign 2026"). Files remain in their
+                      Group related files into virtual collections (e.g., &quot;Summer Campaign 2026&quot;). Files remain in their
                       original location but can be accessed and managed through the collection.
                     </p>
                   </CardContent>
@@ -369,21 +364,33 @@ export default function Providers() {
               </div>
             </section>
 
-            {/* Cloudinary */}
-            <section id="cloudinary" className="scroll-mt-20">
-              <ProviderCard
-                detail={PROVIDER_DETAILS[0]}
-                active={activeProviders === null ? null : activeProviders.includes("cloudinary")}
-              />
-            </section>
-
-            {/* Google Drive */}
-            <section id="google-drive" className="scroll-mt-20">
-              <ProviderCard
-                detail={PROVIDER_DETAILS[1]}
-                active={activeProviders === null ? null : activeProviders.includes("google_drive")}
-              />
-            </section>
+            {/* Provider cards — API is the source of truth for availability and capabilities */}
+            {liveProviders
+              ? liveProviders.map((provider) => {
+                  const detail = PROVIDER_DETAILS_BY_ID[provider.name];
+                  return (
+                    <section
+                      key={provider.name}
+                      id={detail?.sectionId ?? provider.name}
+                      className="scroll-mt-20"
+                    >
+                      {detail ? (
+                        <ProviderCard detail={detail} capabilities={provider} available />
+                      ) : (
+                        <GenericProviderCard capabilities={provider} />
+                      )}
+                    </section>
+                  );
+                })
+              : PROVIDER_DETAILS.map((detail) => (
+                  <section key={detail.id} id={detail.sectionId} className="scroll-mt-20">
+                    <ProviderCard
+                      detail={detail}
+                      capabilities={detailToCapabilities(detail)}
+                      available={null}
+                    />
+                  </section>
+                ))}
 
           </div>
   );

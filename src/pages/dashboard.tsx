@@ -1,4 +1,5 @@
 import { useHealth } from "@/hooks/use-health";
+import { useProviders } from "@/hooks/use-providers";
 import { useApps } from "@/hooks/use-apps";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,12 @@ import { format } from "date-fns";
 
 export default function Dashboard() {
   const { data: health, isLoading: isLoadingHealth } = useHealth();
+  const { data: providerData } = useProviders();
   const { apps, isLoading: isLoadingApps } = useApps();
+
+  const providerNames = providerData?.providers.map((provider) => provider.name)
+    ?? health?.providers
+    ?? [];
 
   const activeApps = apps?.filter((a) => a.is_active) || [];
   const totalKeys =
@@ -68,8 +74,8 @@ export default function Dashboard() {
             <div className="mt-4 flex flex-wrap gap-2">
               {isLoadingHealth ? (
                 <Skeleton className="h-5 w-32" />
-              ) : health?.providers?.length ? (
-                health.providers.map((provider) => (
+              ) : providerNames.length ? (
+                providerNames.map((provider) => (
                   <Badge
                     key={provider}
                     variant="outline"
