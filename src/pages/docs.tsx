@@ -1,14 +1,29 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useLocation } from "wouter";
 import { useState, useEffect } from "react";
-import { BookText } from "lucide-react";
+import { BookText, Download } from "lucide-react";
 import { PublicNav } from "@/components/public-nav";
 import { useAuth } from "@/hooks/use-auth";
 import { Layout } from "@/components/layout";
 import { DOC_SECTIONS } from "@/lib/page-sections";
 import { API_BASE_URL } from "@/lib/api";
 import { trackGoogleAnalyticsEvent } from "@/lib/analytics";
+import docsPageMarkdown from "../../docs/DOCS_PAGE.md?raw";
+
+function downloadDocsPage() {
+  const blob = new Blob([docsPageMarkdown], { type: "text/markdown;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "DOCS_PAGE.md";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 100);
+  trackGoogleAnalyticsEvent("docs_downloaded", { file: "DOCS_PAGE.md" });
+}
 
 // ── Types ──────────────────────────────────────────────────────────────────
 type Method = "GET" | "POST" | "PATCH" | "DELETE" | "PUT";
@@ -1127,14 +1142,26 @@ export default function Docs() {
     <div className="w-full min-w-0 max-w-4xl space-y-10">
 
           {/* Hero */}
-          <div>
-            <div className="flex items-center gap-3 mb-2">
-              <BookText className="h-8 w-8 text-primary" />
-              <h1 className="text-3xl font-bold tracking-tight">API Documentation</h1>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <div className="flex items-center gap-3 mb-2">
+                <BookText className="h-8 w-8 text-primary" />
+                <h1 className="text-3xl font-bold tracking-tight">API Documentation</h1>
+              </div>
+              <p className="text-muted-foreground text-lg">
+                Integrate FileForge into your backend architecture.
+              </p>
             </div>
-            <p className="text-muted-foreground text-lg">
-              Integrate FileForge into your backend architecture.
-            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={downloadDocsPage}
+              className="w-fit"
+              title="Download the Markdown source for this page"
+            >
+              <Download className="h-4 w-4" />
+              Download DOCS_PAGE.md
+            </Button>
           </div>
 
           {/* Base URL */}

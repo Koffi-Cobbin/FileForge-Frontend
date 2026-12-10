@@ -9,6 +9,7 @@ export type GoogleAnalyticsEventName =
   | "provider_credentials_saved"
   | "provider_credentials_removed"
   | "docs_section_opened"
+  | "docs_downloaded"
   | "provider_section_opened";
 
 export type GoogleAnalyticsEventData = Record<string, string | number | boolean>;
