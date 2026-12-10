@@ -193,7 +193,7 @@ const STORAGE_ENDPOINTS: Endpoint[] = [
     "id": 1,
     "owner": "app_xk3m9pq7rz1c",
     "provider": "cloudinary",
-    "credentials": { "cloud_name": "my-cloud", "api_key": "123" },
+    "credentials": { "cloud_name": "my-cloud", "api_key": "***" },
     "is_default": true,
     "created_at": "2026-04-27T09:00:00Z",
     "updated_at": "2026-04-27T09:00:00Z"
@@ -208,8 +208,8 @@ const STORAGE_ENDPOINTS: Endpoint[] = [
   "provider": "cloudinary",
   "credentials": {
     "cloud_name": "my-cloud",
-    "api_key": "123456789",
-    "api_secret": "secret"
+    "api_key": "YOUR_CLOUDINARY_API_KEY",
+    "api_secret": "YOUR_CLOUDINARY_API_SECRET"
   },
   "is_default": true
 }`,
@@ -350,7 +350,7 @@ Authorization: Bearer ffk_YOUR_KEY
 Range: bytes=0-1023`,
     response: `// 206 Partial Content
 Content-Type: video/mp4
-Content-Range: bytes 0-1023/8059296
+Content-Range: bytes 0-1023/52428800
 Accept-Ranges: bytes
 
 <binary bytes>`,
@@ -363,9 +363,9 @@ Accept-Ranges: bytes
     request: `{
   "name": "large-video.mp4",
   "provider": "cloudinary",
-  "size": 8059296,
+  "size": 52428800,
   "content_type": "video/mp4",
-  "folder": "digital-dynamics/videos"
+  "folder": "uploads/videos"
 }
 
 // Google Drive is the same request with "provider": "google_drive".`,
@@ -376,20 +376,20 @@ Accept-Ranges: bytes
   "method": "POST",
   "fields": {
     "public_id": "large-video.mp4",
-    "timestamp": "1765293600",
+    "timestamp": "1234567890",
     "overwrite": "true",
     "unique_filename": "false",
     "use_filename": "false",
-    "folder": "digital-dynamics/videos",
-    "api_key": "123456789012345",
-    "signature": "2a5b17ec..."
+    "folder": "uploads/videos",
+    "api_key": "YOUR_CLOUDINARY_API_KEY",
+    "signature": "CLOUDINARY_SIGNATURE"
   },
   "headers": {},
   "expires_in": null,
   "provider_ref": {
     "public_id": "large-video.mp4",
     "resource_type": "video",
-    "folder": "digital-dynamics/videos"
+    "folder": "uploads/videos"
   }
 }
 
@@ -419,7 +419,7 @@ Accept-Ranges: bytes
 // Google Drive
 {
   "file_id": 45,
-  "provider_file_id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+  "provider_file_id": "DRIVE_FILE_ID",
   "provider_response": { ...full Drive upload response... }
 }`,
     response: `// 200 OK
@@ -720,9 +720,9 @@ Content-Type: application/json
 {
   "name": "large-video.mp4",
   "provider": "cloudinary",
-  "size": 8059296,
+  "size": 52428800,
   "content_type": "video/mp4",
-  "folder": "digital-dynamics/videos"
+  "folder": "uploads/videos"
 }
 
 // For Google Drive, use "provider": "google_drive".`}
@@ -735,20 +735,20 @@ Content-Type: application/json
   "method": "POST",
   "fields": {
     "public_id": "large-video.mp4",
-    "timestamp": "1765293600",
+    "timestamp": "1234567890",
     "overwrite": "true",
     "unique_filename": "false",
     "use_filename": "false",
-    "folder": "digital-dynamics/videos",
-    "api_key": "123456789012345",
-    "signature": "2a5b17ec2da9d6021bd847b43ef37b2fc1ff042e"
+    "folder": "uploads/videos",
+    "api_key": "YOUR_CLOUDINARY_API_KEY",
+    "signature": "CLOUDINARY_SIGNATURE"
   },
   "headers": {},
   "expires_in": null,
   "provider_ref": {
     "public_id": "large-video.mp4",
     "resource_type": "video",
-    "folder": "digital-dynamics/videos"
+    "folder": "uploads/videos"
   }
 }`}
         />
@@ -814,24 +814,24 @@ Content-Type: application/json
           label="cURL — multipart POST"
           code={`curl -X POST "https://api.cloudinary.com/v1_1/my-cloud/video/upload" \\
   -F "public_id=large-video.mp4" \\
-  -F "timestamp=1765293600" \\
+  -F "timestamp=1234567890" \\
   -F "overwrite=true" \\
   -F "unique_filename=false" \\
   -F "use_filename=false" \\
-  -F "folder=digital-dynamics/videos" \\
-  -F "api_key=123456789012345" \\
-  -F "signature=2a5b17ec2da9d6021bd847b43ef37b2fc1ff042e" \\
+  -F "folder=uploads/videos" \\
+  -F "api_key=YOUR_CLOUDINARY_API_KEY" \\
+  -F "signature=CLOUDINARY_SIGNATURE" \\
   -F "file=@large-video.mp4;type=video/mp4"`}
         />
         <CodeBlock
           label="Response — 200 OK"
           code={`{
   "public_id": "large-video",
-  "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1765293600/large-video.mp4",
+  "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1234567890/large-video.mp4",
   "resource_type": "video",
   "format": "mp4",
-  "bytes": 8059296,
-  "version": 1765293600
+  "bytes": 52428800,
+  "version": 1234567890
 }`}
         />
         <Card className="border-amber-500/30 bg-amber-500/5">
@@ -874,12 +874,12 @@ Content-Type: application/json
         <CodeBlock
           label="Response — 200 OK"
           code={`{
-  "id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+  "id": "DRIVE_FILE_ID",
   "name": "large-video.mp4",
   "mimeType": "video/mp4",
-  "webContentLink": "https://drive.google.com/uc?id=1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc&export=download",
-  "webViewLink": "https://drive.google.com/file/d/1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc/view?usp=drivesdk",
-  "size": "8059296"
+  "webContentLink": "https://drive.google.com/uc?id=DRIVE_FILE_ID&export=download",
+  "webViewLink": "https://drive.google.com/file/d/DRIVE_FILE_ID/view?usp=drivesdk",
+  "size": "52428800"
 }`}
         />
         <Card className="border-amber-500/30 bg-amber-500/5">
@@ -903,7 +903,7 @@ Content-Type: application/json
           label="Resume a partial upload"
           code={`PUT <same upload_url>
 Content-Type: video/mp4
-Content-Range: bytes 1048576-8059295/8059296
+Content-Range: bytes 1048576-52428799/52428800
 
 <remaining bytes>`}
         />
@@ -932,11 +932,11 @@ Content-Type: application/json
   "provider_file_id": "large-video",
   "provider_response": {
     "public_id": "large-video",
-    "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1765293600/large-video.mp4",
+    "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1234567890/large-video.mp4",
     "resource_type": "video",
     "format": "mp4",
-    "bytes": 8059296,
-    "version": 1765293600
+    "bytes": 52428800,
+    "version": 1234567890
   }
 }`}
         />
@@ -944,14 +944,14 @@ Content-Type: application/json
           label="Request — Google Drive"
           code={`{
   "file_id": 45,
-  "provider_file_id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+  "provider_file_id": "DRIVE_FILE_ID",
   "provider_response": {
-    "id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+    "id": "DRIVE_FILE_ID",
     "name": "large-video.mp4",
     "mimeType": "video/mp4",
-    "size": "8059296",
-    "webViewLink": "https://drive.google.com/file/d/1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc/view?usp=drivesdk",
-    "webContentLink": "https://drive.google.com/uc?id=1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc&export=download"
+    "size": "52428800",
+    "webViewLink": "https://drive.google.com/file/d/DRIVE_FILE_ID/view?usp=drivesdk",
+    "webContentLink": "https://drive.google.com/uc?id=DRIVE_FILE_ID&export=download"
   }
 }`}
         />
@@ -960,18 +960,18 @@ Content-Type: application/json
           code={`{
   "id": 44,
   "name": "large-video.mp4",
-  "size": 8059296,
+  "size": 52428800,
   "content_type": "video/mp4",
   "provider": "cloudinary",
   "provider_file_id": "large-video",
-  "url": "https://res.cloudinary.com/my-cloud/video/upload/v1765293600/large-video.mp4",
+  "url": "https://res.cloudinary.com/my-cloud/video/upload/v1234567890/large-video.mp4",
   "status": "completed",
   "upload_strategy": "direct",
   "metadata": {
     "resource_type": "video",
     "format": "mp4",
-    "bytes": 8059296,
-    "version": 1765293600
+    "bytes": 52428800,
+    "version": 1234567890
   }
 }`}
         />
@@ -1147,6 +1147,9 @@ export default function Docs() {
             <p className="text-xs text-muted-foreground">
               Every API path in this documentation is relative to this host.
             </p>
+            <p className="text-xs text-muted-foreground">
+              All examples use placeholder keys, signatures, file IDs, and folder paths.
+            </p>
           </div>
 
             {/* Authentication */}
@@ -1232,7 +1235,7 @@ export default function Docs() {
                     n: "4",
                     label: "Register provider credentials",
                     body: "Before uploading, tell FileForge which storage backend to use by posting your provider credentials. Set is_default: true to use this provider automatically.",
-                    code: `POST /api/credentials/\nAuthorization: Bearer ffk_YOUR_KEY\nContent-Type: application/json\n\n{\n  "provider": "cloudinary",\n  "credentials": {\n    "cloud_name": "my-cloud",\n    "api_key": "123456789",\n    "api_secret": "my-secret"\n  },\n  "is_default": true\n}\n// → 201 Created`,
+                    code: `POST /api/credentials/\nAuthorization: Bearer ffk_YOUR_KEY\nContent-Type: application/json\n\n{\n  "provider": "cloudinary",\n  "credentials": {\n    "cloud_name": "my-cloud",\n    "api_key": "YOUR_CLOUDINARY_API_KEY",\n    "api_secret": "YOUR_CLOUDINARY_API_SECRET"\n  },\n  "is_default": true\n}\n// → 201 Created`,
                   },
                   {
                     n: "5",
