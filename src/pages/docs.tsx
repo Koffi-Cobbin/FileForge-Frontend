@@ -342,55 +342,85 @@ Sync: blocks until the provider upload finishes — no polling needed. Returns 5
     response: `// 204 No Content`,
   },
   {
+    method: "GET",
+    path: "/api/files/{id}/stream/",
+    description: "Proxy-stream a completed file from its provider. Supports HTTP Range requests.",
+    request: `GET /api/files/44/stream/
+Authorization: Bearer ffk_YOUR_KEY
+Range: bytes=0-1023`,
+    response: `// 206 Partial Content
+Content-Type: video/mp4
+Content-Range: bytes 0-1023/8059296
+Accept-Ranges: bytes
+
+<binary bytes>`,
+    note: "Use Range: bytes=start-end to request part of a file. Google Drive supports native range-aware streaming. A 404 means provider_file_id is not set yet — finish the direct upload first.",
+  },
+  {
     method: "POST",
     path: "/api/files/direct-upload/",
-    description: "Initiate a direct upload for large files. Returns a pre-signed URL.",
-    request: `// Standard upload
-{
+    description: "Step 1 of 3 — create a provider upload ticket. Use for large files or when file bytes should bypass FileForge.",
+    request: `{
   "name": "large-video.mp4",
   "provider": "cloudinary",
-  "size": 52428800,
-  "content_type": "video/mp4"
+  "size": 8059296,
+  "content_type": "video/mp4",
+  "folder": "digital-dynamics/videos"
 }
 
-// Upload to a folder
-{
-  "name": "product-demo.mp4",
-  "provider": "cloudinary",
-  "size": 104857600,
-  "content_type": "video/mp4",
-  "folder": "products/videos"
-}`,
-    response: `// 201 Created
+// Google Drive is the same request with "provider": "google_drive".`,
+    response: `// 201 Created — Cloudinary
 {
   "file_id": 44,
   "upload_url": "https://api.cloudinary.com/v1_1/my-cloud/video/upload",
   "method": "POST",
   "fields": {
-    "timestamp": "1745744400",
-    "public_id": "large-video",
-    "api_key": "123456789",
-    "signature": "abc123..."
+    "public_id": "large-video.mp4",
+    "timestamp": "1765293600",
+    "overwrite": "true",
+    "unique_filename": "false",
+    "use_filename": "false",
+    "folder": "digital-dynamics/videos",
+    "api_key": "123456789012345",
+    "signature": "2a5b17ec..."
   },
   "headers": {},
   "expires_in": null,
-  "provider_ref": { "public_id": "large-video", "resource_type": "video" }
+  "provider_ref": {
+    "public_id": "large-video.mp4",
+    "resource_type": "video",
+    "folder": "digital-dynamics/videos"
+  }
+}
+
+// 201 Created — Google Drive
+{
+  "file_id": 45,
+  "upload_url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=<session>",
+  "method": "PUT",
+  "fields": {},
+  "headers": { "Content-Type": "video/mp4" },
+  "expires_in": null,
+  "provider_ref": { "path": "large-video.mp4" }
 }`,
-    note: "After receiving the ticket, upload directly to upload_url using the returned method and fields. Then call /direct-upload/complete/ to finalize. Use the folder parameter to upload to a specific folder path.",
+    note: "The ticket is single-use. Cloudinary signatures expire; Google Drive session URLs are consumed after a successful upload. Cloudinary uses a signed multipart POST; Google Drive uses a resumable binary PUT. See the Direct Upload section for complete examples, Postman tips, and troubleshooting.",
   },
   {
     method: "POST",
     path: "/api/files/direct-upload/complete/",
-    description: "Finalize a direct upload after the client has finished uploading.",
-    request: `{
+    description: "Step 3 of 3 — finalize a direct upload after the client has finished uploading to the provider.",
+    request: `// Cloudinary
+{
   "file_id": 44,
   "provider_file_id": "large-video",
-  "provider_response": {
-    "public_id": "large-video",
-    "secure_url": "https://res.cloudinary.com/...",
-    "resource_type": "video",
-    "bytes": 52428800
-  }
+  "provider_response": { ...full Cloudinary upload response... }
+}
+
+// Google Drive
+{
+  "file_id": 45,
+  "provider_file_id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+  "provider_response": { ...full Drive upload response... }
 }`,
     response: `// 200 OK
 {
@@ -401,6 +431,7 @@ Sync: blocks until the provider upload finishes — no polling needed. Returns 5
   "upload_strategy": "direct",
   ...
 }`,
+    note: "Use the provider's returned ID: Cloudinary public_id or Google Drive id. Include the full provider_response so metadata is saved. A direct upload is only complete after this request returns status: \"completed\".",
   },
 ];
 
@@ -600,6 +631,453 @@ function DocsSidebar({ activeSection }: { activeSection: string }) {
   );
 }
 
+// ── Direct Upload Guide ───────────────────────────────────────────────────
+function DirectUploadGuide() {
+  const comparisonRows = [
+    ["Client upload", "Signed multipart form POST", "Resumable binary PUT"],
+    ["Ticket values", "fields + file part", "upload_url + headers"],
+    ["Provider auth", "Signature and api_key from fields", "One-time resumable session URL"],
+    ["Success", "200 OK", "200 OK or 201 Created"],
+    ["In progress", "Not expected", "308 Resume Incomplete — check Range"],
+    ["Provider ID", "public_id", "id"],
+    ["Streaming", "Not advertised by /api/providers/", "Yes — Range-aware streaming"],
+    ["Reuse", "Signature expires", "Session URL is single-use"],
+  ];
+
+  const troubleRows = [
+    ["308 Permanent Redirect", "Google Drive", "Postman label is misleading; Google uses 308 for Resume Incomplete.", "Inspect Range. Resume with Content-Range or create a fresh ticket."],
+    ["Upload preset must be specified", "Cloudinary", "Cloudinary did not see signature/api_key, so it treated the request as unsigned.", "Use form-data, include every ticket field, and do not use raw JSON."],
+    ["Invalid Signature", "Cloudinary", "Ticket expired, fields were changed, or a stale ticket was reused.", "Create a fresh ticket and send its fields exactly."],
+    ["Invalid or expired upload session", "Google Drive", "The resumable session URL was already used or expired.", "Create a fresh ticket and PUT the whole file once."],
+    ["201 expected but got 200", "Both", "Provider success codes differ; Cloudinary returns 200, Drive may return 200 or 201.", "Accept 200 or 201 as success."],
+    ["502 on complete", "Both", "Missing provider_file_id or the provider rejected finalization.", "Pass the provider's returned ID and full response. Read detail."],
+    ["404 on stream", "Google Drive", "provider_file_id is empty because the upload was not finalized.", "Complete the upload, then request the stream again."],
+  ];
+
+  return (
+    <section id="direct-upload" className="space-y-4 scroll-mt-20">
+      <SectionHeader
+        title="Direct Upload"
+        subtitle="Send file bytes straight to Cloudinary or Google Drive. FileForge issues the ticket and records the completed file."
+      />
+
+      <p className="text-sm text-muted-foreground">
+        Direct upload is a three-step flow: create a ticket, upload the file to the provider,
+        then finalize the upload with FileForge. The file body goes from your client to the
+        provider and never passes through the FileForge server.
+      </p>
+
+      <Card className="border-amber-500/30 bg-amber-500/5">
+        <CardContent className="space-y-2 pt-4 pb-4 text-xs leading-relaxed text-muted-foreground">
+          <p>
+            <span className="font-semibold text-foreground">When to use it:</span>{" "}
+            Use direct upload when a file exceeds the provider sync threshold, when you want to
+            avoid sending large bodies through FileForge, or when a browser needs to upload media
+            directly. The endpoint does not require the file to be above the sync threshold.
+          </p>
+          <p>
+            <span className="font-semibold text-foreground">What is still authenticated:</span>{" "}
+            Creating the ticket and completing the upload require your FileForge API key. Keep
+            those two calls on your backend; only the provider upload should happen in the browser.
+          </p>
+        </CardContent>
+      </Card>
+
+      <div className="overflow-x-auto rounded-lg border border-border/60">
+        <table className="w-full min-w-[640px] text-left text-xs">
+          <thead className="bg-muted/50 text-muted-foreground">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Aspect</th>
+              <th className="px-4 py-3 font-semibold">Cloudinary</th>
+              <th className="px-4 py-3 font-semibold">Google Drive</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/50">
+            {comparisonRows.map(([aspect, cloudinary, drive]) => (
+              <tr key={aspect}>
+                <td className="px-4 py-3 font-medium text-foreground">{aspect}</td>
+                <td className="px-4 py-3 text-muted-foreground">{cloudinary}</td>
+                <td className="px-4 py-3 text-muted-foreground">{drive}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <GuideCard number="1" title="Step 1 — Create the upload ticket">
+        <p className="text-sm text-muted-foreground">
+          Send the filename, provider, exact byte size, and content type. Optional fields are
+          <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">folder</code> and
+          <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">collection_id</code>.
+          The response contains the provider-specific ticket.
+        </p>
+        <CodeBlock
+          label="Request — POST /api/files/direct-upload/"
+          code={`POST /api/files/direct-upload/
+Authorization: Bearer ffk_YOUR_KEY
+Content-Type: application/json
+
+{
+  "name": "large-video.mp4",
+  "provider": "cloudinary",
+  "size": 8059296,
+  "content_type": "video/mp4",
+  "folder": "digital-dynamics/videos"
+}
+
+// For Google Drive, use "provider": "google_drive".`}
+        />
+        <CodeBlock
+          label="Response — 201 Created (Cloudinary)"
+          code={`{
+  "file_id": 44,
+  "upload_url": "https://api.cloudinary.com/v1_1/my-cloud/video/upload",
+  "method": "POST",
+  "fields": {
+    "public_id": "large-video.mp4",
+    "timestamp": "1765293600",
+    "overwrite": "true",
+    "unique_filename": "false",
+    "use_filename": "false",
+    "folder": "digital-dynamics/videos",
+    "api_key": "123456789012345",
+    "signature": "2a5b17ec2da9d6021bd847b43ef37b2fc1ff042e"
+  },
+  "headers": {},
+  "expires_in": null,
+  "provider_ref": {
+    "public_id": "large-video.mp4",
+    "resource_type": "video",
+    "folder": "digital-dynamics/videos"
+  }
+}`}
+        />
+        <CodeBlock
+          label="Response — 201 Created (Google Drive)"
+          code={`{
+  "file_id": 45,
+  "upload_url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=<session>",
+  "method": "PUT",
+  "fields": {},
+  "headers": { "Content-Type": "video/mp4" },
+  "expires_in": null,
+  "provider_ref": { "path": "large-video.mp4" }
+}`}
+        />
+        <p className="text-xs text-muted-foreground">
+          <code className="bg-muted px-1 rounded">file_id</code> is the FileForge record.
+          <code className="ml-1 bg-muted px-1 rounded">upload_url</code> is the provider endpoint.
+          The File record stays <code className="bg-muted px-1 rounded">pending</code> until step 3 completes.
+          Treat the ticket as temporary credentials: do not cache it, log it, or reuse it.
+        </p>
+      </GuideCard>
+
+      <GuideCard number="2" title="Step 2 — Cloudinary: signed multipart POST">
+        <p className="text-sm text-muted-foreground">
+          POST to the ticket&apos;s <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">upload_url</code>.
+          Send every entry in <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">fields</code> as
+          a separate form-data text field, then add the file as a binary <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">file</code> field.
+          Do not send the FileForge API key to Cloudinary, and do not manually set
+          <code className="mx-1 bg-muted px-1.5 py-0.5 rounded text-xs font-mono">Content-Type</code>; Postman must generate the multipart boundary.
+        </p>
+        <div className="overflow-x-auto rounded-lg border border-border/60">
+          <table className="w-full min-w-[420px] text-left text-xs">
+            <thead className="bg-muted/50 text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Form key</th>
+                <th className="px-4 py-3 font-semibold">Value</th>
+                <th className="px-4 py-3 font-semibold">Type</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {["public_id", "timestamp", "overwrite", "unique_filename", "use_filename", "folder", "api_key", "signature"].map((field) => (
+                <tr key={field}>
+                  <td className="px-4 py-2 font-mono text-foreground">{field}</td>
+                  <td className="px-4 py-2 font-mono text-muted-foreground">{`{{cloudinary_fields.${field}}}`}</td>
+                  <td className="px-4 py-2 text-muted-foreground">Text</td>
+                </tr>
+              ))}
+              <tr>
+                <td className="px-4 py-2 font-mono text-foreground">file</td>
+                <td className="px-4 py-2 text-muted-foreground">Select the file</td>
+                <td className="px-4 py-2 text-muted-foreground">File</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Only add the <code className="bg-muted px-1 rounded">folder</code> row when the ticket actually
+          returns a folder field. Omit it otherwise. Send the returned fields exactly; adding or changing
+          signed fields breaks the Cloudinary signature.
+        </p>
+        <CodeBlock
+          label="cURL — multipart POST"
+          code={`curl -X POST "https://api.cloudinary.com/v1_1/my-cloud/video/upload" \\
+  -F "public_id=large-video.mp4" \\
+  -F "timestamp=1765293600" \\
+  -F "overwrite=true" \\
+  -F "unique_filename=false" \\
+  -F "use_filename=false" \\
+  -F "folder=digital-dynamics/videos" \\
+  -F "api_key=123456789012345" \\
+  -F "signature=2a5b17ec2da9d6021bd847b43ef37b2fc1ff042e" \\
+  -F "file=@large-video.mp4;type=video/mp4"`}
+        />
+        <CodeBlock
+          label="Response — 200 OK"
+          code={`{
+  "public_id": "large-video",
+  "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1765293600/large-video.mp4",
+  "resource_type": "video",
+  "format": "mp4",
+  "bytes": 8059296,
+  "version": 1765293600
+}`}
+        />
+        <Card className="border-amber-500/30 bg-amber-500/5">
+          <CardContent className="space-y-2 pt-4 pb-4 text-xs leading-relaxed text-muted-foreground">
+            <p>
+              <span className="font-semibold text-foreground">Common error:</span>{" "}
+              <code className="rounded bg-muted px-1 font-mono">Upload preset must be specified when using unsigned upload</code>{" "}
+              means Cloudinary did not receive a signature. Use form-data, include
+              <code className="mx-1 rounded bg-muted px-1 font-mono">signature</code> and
+              <code className="rounded bg-muted px-1 font-mono">api_key</code>, and do not use raw JSON.
+              Do not add an upload preset to a signed flow.
+            </p>
+            <p>
+              Cloudinary may return a <code className="rounded bg-muted px-1 font-mono">public_id</code> without
+              the file extension. Use the returned value for the completion step.
+            </p>
+          </CardContent>
+        </Card>
+        <p className="text-xs text-muted-foreground">
+          The credential&apos;s <code className="bg-muted px-1 rounded">resource_type</code> controls the URL path:
+          <code className="mx-1 bg-muted px-1 rounded">video</code> produces <code className="bg-muted px-1 rounded">/video/upload</code>;
+          the default <code className="bg-muted px-1 rounded">auto</code> produces <code className="bg-muted px-1 rounded">/auto/upload</code>.
+          Set <code className="bg-muted px-1 rounded">resource_type</code> explicitly for non-image files so later delete and rename calls do not default to image.
+        </p>
+      </GuideCard>
+
+      <GuideCard number="3" title="Step 2 — Google Drive: resumable binary PUT">
+        <p className="text-sm text-muted-foreground">
+          PUT the raw file bytes to the ticket&apos;s <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">upload_url</code>.
+          Use the headers from the ticket, especially <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">Content-Type</code>.
+          Let the client set <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">Content-Length</code> from the binary body; it must match the size used to create the session.
+          Do not send an Authorization header to Google. The session URL is already authorized.
+        </p>
+        <CodeBlock
+          label="cURL — binary PUT"
+          code={`curl -X PUT "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=<session>" \\
+  -H "Content-Type: video/mp4" \\
+  --data-binary "@large-video.mp4"`}
+        />
+        <CodeBlock
+          label="Response — 200 OK"
+          code={`{
+  "id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+  "name": "large-video.mp4",
+  "mimeType": "video/mp4",
+  "webContentLink": "https://drive.google.com/uc?id=1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc&export=download",
+  "webViewLink": "https://drive.google.com/file/d/1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc/view?usp=drivesdk",
+  "size": "8059296"
+}`}
+        />
+        <Card className="border-amber-500/30 bg-amber-500/5">
+          <CardContent className="space-y-2 pt-4 pb-4 text-xs leading-relaxed text-muted-foreground">
+            <p>
+              <span className="font-semibold text-foreground">308 is not a permanent redirect.</span>{" "}
+              Google Drive uses <code className="rounded bg-muted px-1 font-mono">308 Resume Incomplete</code> to mean
+              it received only part of the file. Postman labels all 308 responses as “Permanent Redirect”, which is misleading here.
+              Turn off automatic redirect following for the PUT request so Postman does not try to follow it.
+            </p>
+            <p>
+              A <code className="rounded bg-muted px-1 font-mono">Range: bytes=0-1048575</code> header means bytes through
+              1048575 were received. If there is no Range header, Google received no bytes — check that the binary
+              body was actually attached. Resume with <code className="rounded bg-muted px-1 font-mono">Content-Range</code>,
+              or create a fresh ticket and send the whole file again. A <code className="rounded bg-muted px-1 font-mono">100 Continue</code>
+              interim response is normal.
+            </p>
+          </CardContent>
+        </Card>
+        <CodeBlock
+          label="Resume a partial upload"
+          code={`PUT <same upload_url>
+Content-Type: video/mp4
+Content-Range: bytes 1048576-8059295/8059296
+
+<remaining bytes>`}
+        />
+        <p className="text-xs text-muted-foreground">
+          A complete upload returns <code className="bg-muted px-1 rounded">200 OK</code> or
+          <code className="mx-1 bg-muted px-1 rounded">201 Created</code>. Accept both. If the session was already
+          consumed, create a fresh ticket; do not reuse the old URL.
+        </p>
+      </GuideCard>
+
+      <GuideCard number="4" title="Step 3 — Finalize with /direct-upload/complete/">
+        <p className="text-sm text-muted-foreground">
+          Send the FileForge <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">file_id</code>, the
+          provider&apos;s returned ID, and the full provider response. For Cloudinary, use the response
+          <code className="mx-1 bg-muted px-1.5 py-0.5 rounded text-xs font-mono">public_id</code>.
+          For Google Drive, use the response <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono">id</code>.
+        </p>
+        <CodeBlock
+          label="Request — Cloudinary"
+          code={`POST /api/files/direct-upload/complete/
+Authorization: Bearer ffk_YOUR_KEY
+Content-Type: application/json
+
+{
+  "file_id": 44,
+  "provider_file_id": "large-video",
+  "provider_response": {
+    "public_id": "large-video",
+    "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1765293600/large-video.mp4",
+    "resource_type": "video",
+    "format": "mp4",
+    "bytes": 8059296,
+    "version": 1765293600
+  }
+}`}
+        />
+        <CodeBlock
+          label="Request — Google Drive"
+          code={`{
+  "file_id": 45,
+  "provider_file_id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+  "provider_response": {
+    "id": "1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc",
+    "name": "large-video.mp4",
+    "mimeType": "video/mp4",
+    "size": "8059296",
+    "webViewLink": "https://drive.google.com/file/d/1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc/view?usp=drivesdk",
+    "webContentLink": "https://drive.google.com/uc?id=1brfNj9I3RR0hKVUPrttZm4BHQCnOOHwc&export=download"
+  }
+}`}
+        />
+        <CodeBlock
+          label="Response — 200 OK"
+          code={`{
+  "id": 44,
+  "name": "large-video.mp4",
+  "size": 8059296,
+  "content_type": "video/mp4",
+  "provider": "cloudinary",
+  "provider_file_id": "large-video",
+  "url": "https://res.cloudinary.com/my-cloud/video/upload/v1765293600/large-video.mp4",
+  "status": "completed",
+  "upload_strategy": "direct",
+  "metadata": {
+    "resource_type": "video",
+    "format": "mp4",
+    "bytes": 8059296,
+    "version": 1765293600
+  }
+}`}
+        />
+        <p className="text-xs text-muted-foreground">
+          The upload is not finished until this response has <code className="bg-muted px-1 rounded">status: &quot;completed&quot;</code>.
+          If finalization fails, the File record becomes <code className="bg-muted px-1 rounded">failed</code>; read
+          <code className="mx-1 bg-muted px-1 rounded">error_message</code>, then create a new ticket. Verify a completed
+          Google Drive file with <code className="bg-muted px-1 rounded">GET /api/files/{"{id}"}/stream/</code> and a
+          <code className="mx-1 bg-muted px-1 rounded">Range</code> header; a correct response is <code className="bg-muted px-1 rounded">206 Partial Content</code>.
+        </p>
+      </GuideCard>
+
+      <GuideCard number="5" title="Postman — save tickets and provider responses">
+        <p className="text-sm text-muted-foreground">
+          Save the ticket on the init request&apos;s post-response script. Keep the FileForge API key in an
+          environment or secret variable, not in the collection.
+        </p>
+        <CodeBlock
+          label="Post-response — POST /api/files/direct-upload/"
+          code={`const body = pm.response.json();
+
+pm.collectionVariables.set("ff_file_id", body.file_id);
+pm.collectionVariables.set("provider_upload_url", body.upload_url);
+pm.collectionVariables.set("ticket_fields", JSON.stringify(body.fields));
+pm.collectionVariables.set("ticket_headers", JSON.stringify(body.headers));
+
+// Required for {{cloudinary_fields.public_id}} placeholders
+Object.entries(body.fields).forEach(([key, value]) => {
+  pm.collectionVariables.set(\`cloudinary_fields.\${key}\`, String(value));
+});`}
+        />
+        <CodeBlock
+          label="Post-response — provider upload"
+          code={`const provider = pm.response.json();
+
+pm.collectionVariables.set("provider_file_id", provider.id || provider.public_id);
+pm.collectionVariables.set("provider_response", JSON.stringify(provider));`}
+        />
+        <CodeBlock
+          label="Complete request body"
+          code={`{
+  "file_id": {{ff_file_id}},
+  "provider_file_id": "{{provider_file_id}}",
+  "provider_response": {{provider_response}}
+}`}
+        />
+        <p className="text-xs text-muted-foreground">
+          <code className="bg-muted px-1 rounded">pm.variables.set</code> creates a temporary local variable for the
+          current request or collection run. <code className="bg-muted px-1 rounded">pm.collectionVariables.set</code> persists
+          across requests. Postman does not traverse JSON inside <code className="bg-muted px-1 rounded">{"{{cloudinary_fields}}"}</code>;
+          it treats <code className="bg-muted px-1 rounded">{"{{cloudinary_fields.public_id}}"}</code> as a variable whose name
+          literally contains a dot, so save those dot-named variables explicitly.
+        </p>
+      </GuideCard>
+
+      <GuideCard number="6" title="Troubleshooting checklist">
+        <div className="overflow-x-auto rounded-lg border border-border/60">
+          <table className="w-full min-w-[720px] text-left text-xs">
+            <thead className="bg-muted/50 text-muted-foreground">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Symptom</th>
+                <th className="px-4 py-3 font-semibold">Provider</th>
+                <th className="px-4 py-3 font-semibold">Likely cause</th>
+                <th className="px-4 py-3 font-semibold">Fix</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {troubleRows.map(([symptom, provider, cause, fix]) => (
+                <tr key={symptom}>
+                  <td className="px-4 py-3 font-medium text-foreground">{symptom}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{provider}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{cause}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{fix}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Before debugging the provider, confirm you have a fresh ticket, the exact file size and content type,
+          the correct provider-specific body format, and no manual <code className="bg-muted px-1 rounded">Content-Type</code> header.
+          Do not expect only <code className="bg-muted px-1 rounded">201</code>: Cloudinary returns <code className="bg-muted px-1 rounded">200</code> on upload,
+          and Google Drive may return either <code className="bg-muted px-1 rounded">200</code> or <code className="bg-muted px-1 rounded">201</code>.
+        </p>
+      </GuideCard>
+
+      <Card className="border-amber-500/30 bg-amber-500/5">
+        <CardContent className="space-y-2 pt-4 pb-4 text-xs leading-relaxed text-muted-foreground">
+          <p>
+            <span className="font-semibold text-foreground">Security:</span>{" "}
+            A browser may upload directly to Cloudinary or Google Drive with a ticket, but it must not hold the
+            FileForge API key. Generate the ticket and finalize the upload through your backend. Never log or persist
+            <code className="mx-1 rounded bg-muted px-1 font-mono">upload_url</code>, Cloudinary
+            <code className="mx-1 rounded bg-muted px-1 font-mono">signature</code>, or Google Drive session URLs.
+          </p>
+          <p>
+            <span className="font-semibold text-foreground">Checklist:</span>{" "}
+            fresh ticket, exact byte size, correct content type, provider-specific body format, saved provider ID,
+            full provider response in the complete request, and <code className="rounded bg-muted px-1 font-mono">status: &quot;completed&quot;</code> before using the file.
+          </p>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 // ── Page ───────────────────────────────────────────────────────────────────
 export default function Docs() {
   const [location] = useLocation();
@@ -791,6 +1269,8 @@ export default function Docs() {
                 <EndpointCard key={`${ep.method}-${ep.path}`} ep={ep} />
               ))}
             </section>
+
+            <DirectUploadGuide />
 
             {/* Folders */}
             <section id="folders" className="space-y-4 scroll-mt-20">
@@ -1115,6 +1595,8 @@ Authorization: Bearer ffk_YOUR_API_KEY`}
                   ["201", "Created",                  "Resource created."],
                   ["202", "Accepted",                 "File upload queued — poll for completion."],
                   ["204", "No Content",               "Delete succeeded."],
+                  ["206", "Partial Content",           "Range request returned part of a file."],
+                  ["308", "Resume Incomplete",        "Google Drive direct upload received only part of the file; inspect the Range header."],
                   ["400", "Bad Request",              "Validation error or unsupported provider operation."],
                   ["401", "Unauthorized",             "Missing, invalid, revoked, or expired API key."],
                   ["403", "Forbidden",                "Valid auth but insufficient permissions for this resource."],

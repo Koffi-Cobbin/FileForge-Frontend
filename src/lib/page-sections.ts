@@ -20,6 +20,7 @@ export const DOC_SECTIONS: PageSection[] = [
   { id: "authentication", label: "Authentication" },
   { id: "quickstart", label: "Quickstart" },
   { id: "storage-api", label: "Storage API" },
+  { id: "direct-upload", label: "Direct Upload" },
   { id: "folders", label: "Folders" },
   { id: "collections", label: "Collections" },
   { id: "google-sheets", label: "Google Sheets" },
