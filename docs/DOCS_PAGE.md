@@ -10,6 +10,8 @@ https://fileforge1.pythonanywhere.com
 
 Every API path in this documentation is relative to this host. Set `VITE_API_BASE_URL` at build time to point the console at another deployment.
 
+All examples use placeholder keys, signatures, file IDs, and folder paths.
+
 ## Table of Contents
 
 - [Authentication](#authentication)
@@ -18,7 +20,14 @@ Every API path in this documentation is relative to this host. Set `VITE_API_BAS
   - [Health and providers](#health-and-providers)
   - [Provider credentials](#provider-credentials)
   - [Files](#files)
-  - [Direct upload](#direct-upload)
+- [Direct Upload](#direct-upload)
+  - [Step 1: Create the upload ticket](#step-1-create-the-upload-ticket)
+  - [Step 2: Cloudinary signed multipart POST](#step-2-cloudinary-signed-multipart-post)
+  - [Step 2: Google Drive resumable binary PUT](#step-2-google-drive-resumable-binary-put)
+  - [Step 3: Finalize the upload](#step-3-finalize-the-upload)
+  - [Postman: save tickets and provider responses](#postman-save-tickets-and-provider-responses)
+  - [Troubleshooting](#troubleshooting)
+  - [Security](#security)
 - [Folders](#folders)
 - [Collections](#collections)
 - [Google Sheets](#google-sheets)
@@ -72,8 +81,8 @@ Content-Type: application/json
   "provider": "cloudinary",
   "credentials": {
     "cloud_name": "my-cloud",
-    "api_key": "123456789",
-    "api_secret": "my-secret"
+    "api_key": "YOUR_CLOUDINARY_API_KEY",
+    "api_secret": "YOUR_CLOUDINARY_API_SECRET"
   },
   "is_default": true
 }
@@ -124,7 +133,8 @@ The owner is resolved automatically from the key — no extra header is required
 | `GET` | `/api/files/{id}/` | Get a file record. |
 | `PATCH` | `/api/files/{id}/` | Rename a file. |
 | `DELETE` | `/api/files/{id}/` | Delete a file and its provider object. |
-| `POST` | `/api/files/direct-upload/` | Initiate a direct upload for large files. |
+| `GET` | `/api/files/{id}/stream/` | Proxy-stream a completed file from its provider. Supports Range requests. |
+| `POST` | `/api/files/direct-upload/` | Create a provider upload ticket for direct upload. |
 | `POST` | `/api/files/direct-upload/complete/` | Finalize a direct upload. |
 
 ### Health and providers
@@ -185,7 +195,8 @@ List provider credentials for the calling App.
     "provider": "cloudinary",
     "credentials": {
       "cloud_name": "my-cloud",
-      "api_key": "123"
+      "api_key": "***",
+      "api_secret": "***"
     },
     "is_default": true,
     "created_at": "2026-04-27T09:00:00Z",
@@ -205,8 +216,8 @@ Create or update (upsert) credentials for a provider.
   "provider": "cloudinary",
   "credentials": {
     "cloud_name": "my-cloud",
-    "api_key": "123456789",
-    "api_secret": "secret"
+    "api_key": "YOUR_CLOUDINARY_API_KEY",
+    "api_secret": "YOUR_CLOUDINARY_API_SECRET"
   },
   "is_default": true
 }
@@ -221,8 +232,8 @@ Create or update (upsert) credentials for a provider.
   "provider": "cloudinary",
   "credentials": {
     "cloud_name": "my-cloud",
-    "api_key": "123456789",
-    "api_secret": "secret"
+    "api_key": "***",
+    "api_secret": "***"
   },
   "is_default": true,
   "created_at": "2026-04-27T09:00:00Z",
@@ -278,7 +289,7 @@ List files for the calling App. Filter with `?provider=cloudinary`.
 
 #### `POST /api/files/`
 
-Upload a file (default limit: `5 MB`).
+Upload a file (default limit: `5 MB`). Larger files must use [Direct Upload](#direct-upload).
 
 - `mode: "async"` (default) returns `202` and queues the upload.
 - `mode: "sync"` blocks until the upload finishes and returns `200`.
@@ -389,36 +400,95 @@ Delete the file record and the underlying object from the provider.
 
 **Response — `204 No Content`**
 
-### Direct upload
+#### `GET /api/files/{id}/stream/`
 
-#### `POST /api/files/direct-upload/`
+Proxy-stream a completed file from its provider. Supports HTTP Range requests so clients can seek within audio and video files.
 
-Initiate a direct upload for large files. Returns a pre-signed upload ticket.
+**Request**
 
-**Standard upload**
+```http
+GET /api/files/44/stream/
+Authorization: Bearer ffk_YOUR_KEY
+Range: bytes=0-1023
+```
+
+**Response — `206 Partial Content`**
+
+```http
+Content-Type: video/mp4
+Content-Range: bytes 0-1023/52428800
+Accept-Ranges: bytes
+
+<binary bytes>
+```
+
+Use `Range: bytes=start-end` to request part of a file. Google Drive supports native range-aware streaming. A `404` means `provider_file_id` is not set yet — finish the direct upload first.
+
+---
+
+## Direct Upload
+
+Direct upload sends file bytes straight to the storage provider. FileForge issues a short-lived upload ticket, records the file, and finalizes it after the provider confirms the upload. The file body never passes through the FileForge server.
+
+Use direct upload when:
+
+- The file is larger than the provider's sync threshold.
+- You want to avoid sending large bodies through FileForge.
+- A browser needs to upload media directly to Cloudinary or Google Drive.
+
+The endpoint does not require the file to be above the sync threshold.
+
+> **Authentication:** Creating the ticket and completing the upload require your FileForge API key. Keep those calls on your backend. Only the provider upload should happen in the browser or client.
+
+### Provider comparison
+
+| Aspect | Cloudinary | Google Drive |
+| --- | --- | --- |
+| Client upload | Signed multipart form POST | Resumable binary PUT |
+| Ticket values | `fields` plus a `file` part | `upload_url` plus `headers` |
+| Provider auth | Signature and `api_key` from `fields` | One-time resumable session URL |
+| Success | `200 OK` | `200 OK` or `201 Created` |
+| In progress | Not expected | `308 Resume Incomplete` — inspect `Range` |
+| Provider ID | `public_id` | `id` |
+| Streaming | Not advertised as native by `/api/providers/` | Native Range-aware streaming |
+| Reuse | Signature expires | Session URL is single-use |
+
+### Step 1: Create the upload ticket
+
+`POST /api/files/direct-upload/`
+
+Send the filename, provider, exact byte size, and content type. Optional fields are `folder` and `collection_id`. The response contains the provider-specific ticket.
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `name` | Yes | Filename on the provider. |
+| `provider` | Yes | `cloudinary` or `google_drive`. |
+| `size` | Yes | Exact file size in bytes. |
+| `content_type` | Recommended | MIME type, for example `video/mp4`. |
+| `folder` | No | Folder path, for example `uploads/videos`. |
+| `collection_id` | No | Collection to add the file to after upload. |
+
+**Request**
+
+```http
+POST /api/files/direct-upload/
+Authorization: Bearer ffk_YOUR_KEY
+Content-Type: application/json
+```
 
 ```json
 {
   "name": "large-video.mp4",
   "provider": "cloudinary",
   "size": 52428800,
-  "content_type": "video/mp4"
-}
-```
-
-**Upload to a folder**
-
-```json
-{
-  "name": "product-demo.mp4",
-  "provider": "cloudinary",
-  "size": 104857600,
   "content_type": "video/mp4",
-  "folder": "products/videos"
+  "folder": "uploads/videos"
 }
 ```
 
-**Response — `201 Created`**
+Use `"provider": "google_drive"` for Google Drive.
+
+**Response — `201 Created` (Cloudinary)**
 
 ```json
 {
@@ -426,27 +496,155 @@ Initiate a direct upload for large files. Returns a pre-signed upload ticket.
   "upload_url": "https://api.cloudinary.com/v1_1/my-cloud/video/upload",
   "method": "POST",
   "fields": {
-    "timestamp": "1745744400",
-    "public_id": "large-video",
-    "api_key": "123456789",
-    "signature": "abc123..."
+    "public_id": "large-video.mp4",
+    "timestamp": "1234567890",
+    "overwrite": "true",
+    "unique_filename": "false",
+    "use_filename": "false",
+    "folder": "uploads/videos",
+    "api_key": "YOUR_CLOUDINARY_API_KEY",
+    "signature": "CLOUDINARY_SIGNATURE"
   },
   "headers": {},
   "expires_in": null,
   "provider_ref": {
-    "public_id": "large-video",
-    "resource_type": "video"
+    "public_id": "large-video.mp4",
+    "resource_type": "video",
+    "folder": "uploads/videos"
   }
 }
 ```
 
-> After receiving the ticket, upload directly to `upload_url` using the returned `method` and `fields`. Then call `/direct-upload/complete/` to finalize. Use the `folder` parameter to upload to a specific folder path.
+**Response — `201 Created` (Google Drive)**
 
-#### `POST /api/files/direct-upload/complete/`
+```json
+{
+  "file_id": 45,
+  "upload_url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=<session>",
+  "method": "PUT",
+  "fields": {},
+  "headers": { "Content-Type": "video/mp4" },
+  "expires_in": null,
+  "provider_ref": { "path": "large-video.mp4" }
+}
+```
 
-Finalize a direct upload after the client has finished uploading.
+`file_id` is the FileForge record. `upload_url` is the provider endpoint. The File record stays `pending` until step 3 completes. Treat the ticket as temporary credentials: do not cache it, log it, or reuse it.
 
-**Request**
+### Step 2: Cloudinary signed multipart POST
+
+POST to the ticket's `upload_url`. Send every entry in `fields` as a separate form-data text field, then add the file as a binary `file` field. Do not send the FileForge API key to Cloudinary, and do not manually set `Content-Type`; the client must generate the multipart boundary.
+
+| Form key | Value | Type |
+| --- | --- | --- |
+| `public_id` | `{{cloudinary_fields.public_id}}` | Text |
+| `timestamp` | `{{cloudinary_fields.timestamp}}` | Text |
+| `overwrite` | `{{cloudinary_fields.overwrite}}` | Text |
+| `unique_filename` | `{{cloudinary_fields.unique_filename}}` | Text |
+| `use_filename` | `{{cloudinary_fields.use_filename}}` | Text |
+| `folder` | `{{cloudinary_fields.folder}}` | Text |
+| `api_key` | `{{cloudinary_fields.api_key}}` | Text |
+| `signature` | `{{cloudinary_fields.signature}}` | Text |
+| `file` | Select the file | File |
+
+Only add the `folder` row when the ticket actually returns a folder field. Omit it otherwise. Send the returned fields exactly; adding or changing signed fields breaks the Cloudinary signature.
+
+**cURL — multipart POST**
+
+```bash
+curl -X POST "https://api.cloudinary.com/v1_1/my-cloud/video/upload" \
+  -F "public_id=large-video.mp4" \
+  -F "timestamp=1234567890" \
+  -F "overwrite=true" \
+  -F "unique_filename=false" \
+  -F "use_filename=false" \
+  -F "folder=uploads/videos" \
+  -F "api_key=YOUR_CLOUDINARY_API_KEY" \
+  -F "signature=CLOUDINARY_SIGNATURE" \
+  -F "file=@large-video.mp4;type=video/mp4"
+```
+
+**Response — `200 OK`**
+
+```json
+{
+  "public_id": "large-video",
+  "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1234567890/large-video.mp4",
+  "resource_type": "video",
+  "format": "mp4",
+  "bytes": 52428800,
+  "version": 1234567890
+}
+```
+
+**Common Cloudinary errors**
+
+- `Upload preset must be specified when using unsigned upload` — Cloudinary did not receive a signature. Usually the body was raw JSON, fields were missing, or Postman variables did not resolve. Use form-data, include `signature` and `api_key`, and do not use raw JSON.
+- `Invalid Signature` — the ticket expired, a field was changed, or a stale ticket was reused. Create a fresh ticket and send its fields exactly.
+- Do not add `upload_preset` to a signed flow.
+
+Cloudinary may return a `public_id` without the file extension. Use the returned value for the completion step.
+
+The credential's `resource_type` controls the URL path: `video` produces `/video/upload`; the default `auto` produces `/auto/upload`. Set `resource_type` explicitly for non-image files so later delete and rename calls do not default to image.
+
+### Step 2: Google Drive resumable binary PUT
+
+PUT the raw file bytes to the ticket's `upload_url`. Use the headers from the ticket, especially `Content-Type`. Let the client set `Content-Length` from the binary body; it must match the size used to create the session. Do not send an `Authorization` header to Google. The session URL is already authorized.
+
+For a fresh upload, omit `Content-Range`; include it only when resuming.
+
+**cURL — binary PUT**
+
+```bash
+curl -X PUT "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=<session>" \
+  -H "Content-Type: video/mp4" \
+  --data-binary "@large-video.mp4"
+```
+
+**Response — `200 OK`**
+
+```json
+{
+  "id": "DRIVE_FILE_ID",
+  "name": "large-video.mp4",
+  "mimeType": "video/mp4",
+  "webContentLink": "https://drive.google.com/uc?id=DRIVE_FILE_ID&export=download",
+  "webViewLink": "https://drive.google.com/file/d/DRIVE_FILE_ID/view?usp=drivesdk",
+  "size": "52428800"
+}
+```
+
+**`308` means Resume Incomplete, not a permanent redirect.**
+
+Google Drive uses `308 Resume Incomplete` to mean it received only part of the file. Postman labels every `308` as “Permanent Redirect”, which is misleading here. Turn off automatic redirect following for the PUT request so Postman does not try to follow it.
+
+A `Range: bytes=0-1048575` header means bytes through 1048575 were received. If there is no `Range` header, Google received no bytes — check that the binary body was actually attached. Resume with `Content-Range`, or create a fresh ticket and send the whole file again. A `100 Continue` interim response is normal.
+
+**Resume a partial upload**
+
+```http
+PUT <same upload_url>
+Content-Type: video/mp4
+Content-Range: bytes 1048576-52428799/52428800
+
+<remaining bytes>
+```
+
+A complete upload returns `200 OK` or `201 Created`. Accept both. If the session was already consumed, create a fresh ticket; do not reuse the old URL.
+
+### Step 3: Finalize the upload
+
+`POST /api/files/direct-upload/complete/`
+
+Send the FileForge `file_id`, the provider's returned ID, and the full provider response. For Cloudinary, use the response `public_id`. For Google Drive, use the response `id`.
+
+**Request — Cloudinary**
+
+```http
+POST /api/files/direct-upload/complete/
+Authorization: Bearer ffk_YOUR_KEY
+Content-Type: application/json
+```
 
 ```json
 {
@@ -454,9 +652,28 @@ Finalize a direct upload after the client has finished uploading.
   "provider_file_id": "large-video",
   "provider_response": {
     "public_id": "large-video",
-    "secure_url": "https://res.cloudinary.com/...",
+    "secure_url": "https://res.cloudinary.com/my-cloud/video/upload/v1234567890/large-video.mp4",
     "resource_type": "video",
-    "bytes": 52428800
+    "format": "mp4",
+    "bytes": 52428800,
+    "version": 1234567890
+  }
+}
+```
+
+**Request — Google Drive**
+
+```json
+{
+  "file_id": 45,
+  "provider_file_id": "DRIVE_FILE_ID",
+  "provider_response": {
+    "id": "DRIVE_FILE_ID",
+    "name": "large-video.mp4",
+    "mimeType": "video/mp4",
+    "size": "52428800",
+    "webViewLink": "https://drive.google.com/file/d/DRIVE_FILE_ID/view?usp=drivesdk",
+    "webContentLink": "https://drive.google.com/uc?id=DRIVE_FILE_ID&export=download"
   }
 }
 ```
@@ -466,12 +683,85 @@ Finalize a direct upload after the client has finished uploading.
 ```json
 {
   "id": 44,
-  "status": "completed",
+  "name": "large-video.mp4",
+  "size": 52428800,
+  "content_type": "video/mp4",
+  "provider": "cloudinary",
   "provider_file_id": "large-video",
-  "url": "https://res.cloudinary.com/my-cloud/video/upload/large-video.mp4",
-  "upload_strategy": "direct"
+  "url": "https://res.cloudinary.com/my-cloud/video/upload/v1234567890/large-video.mp4",
+  "status": "completed",
+  "upload_strategy": "direct",
+  "metadata": {
+    "resource_type": "video",
+    "format": "mp4",
+    "bytes": 52428800,
+    "version": 1234567890
+  }
 }
 ```
+
+The upload is not finished until this response has `status: "completed"`. If finalization fails, the File record becomes `failed`; read `error_message`, then create a new ticket. Verify a completed Google Drive file with `GET /api/files/{id}/stream/` and a `Range` header; a correct response is `206 Partial Content`.
+
+### Postman: save tickets and provider responses
+
+Save the ticket on the init request's post-response script. Keep the FileForge API key in an environment or secret variable, not in the collection.
+
+**Post-response — `POST /api/files/direct-upload/`**
+
+```javascript
+const body = pm.response.json();
+
+pm.collectionVariables.set("ff_file_id", body.file_id);
+pm.collectionVariables.set("provider_upload_url", body.upload_url);
+pm.collectionVariables.set("ticket_fields", JSON.stringify(body.fields));
+pm.collectionVariables.set("ticket_headers", JSON.stringify(body.headers));
+
+// Required for {{cloudinary_fields.public_id}} placeholders
+Object.entries(body.fields).forEach(([key, value]) => {
+  pm.collectionVariables.set(`cloudinary_fields.${key}`, String(value));
+});
+```
+
+**Post-response — provider upload**
+
+```javascript
+const provider = pm.response.json();
+
+pm.collectionVariables.set("provider_file_id", provider.id || provider.public_id);
+pm.collectionVariables.set("provider_response", JSON.stringify(provider));
+```
+
+**Complete request body**
+
+```json
+{
+  "file_id": {{ff_file_id}},
+  "provider_file_id": "{{provider_file_id}}",
+  "provider_response": {{provider_response}}
+}
+```
+
+`pm.variables.set` creates a temporary local variable for the current request or collection run. `pm.collectionVariables.set` persists across requests. Postman does not traverse JSON inside `{{cloudinary_fields}}`; it treats `{{cloudinary_fields.public_id}}` as a variable whose name literally contains a dot, so save those dot-named variables explicitly.
+
+### Troubleshooting
+
+| Symptom | Provider | Likely cause | Fix |
+| --- | --- | --- | --- |
+| `308 Permanent Redirect` | Google Drive | Postman's label is misleading; Google uses `308` for Resume Incomplete. | Inspect `Range`. Resume with `Content-Range` or create a fresh ticket. |
+| `Upload preset must be specified` | Cloudinary | Cloudinary did not see `signature`/`api_key`, so it treated the request as unsigned. | Use form-data, include every ticket field, and do not use raw JSON. |
+| `Invalid Signature` | Cloudinary | Ticket expired, fields were changed, or a stale ticket was reused. | Create a fresh ticket and send its fields exactly. |
+| `Invalid or expired upload session` | Google Drive | The resumable session URL was already used or expired. | Create a fresh ticket and PUT the whole file once. |
+| `201` expected but got `200` | Both | Provider success codes differ; Cloudinary returns `200`, Drive may return `200` or `201`. | Accept `200` or `201` as success. |
+| `502` on complete | Both | Missing `provider_file_id` or the provider rejected finalization. | Pass the provider's returned ID and full response. Read `detail`. |
+| `404` on stream | Google Drive | `provider_file_id` is empty because the upload was not finalized. | Complete the upload, then request the stream again. |
+
+Before debugging the provider, confirm you have a fresh ticket, the exact file size and content type, the correct provider-specific body format, and no manual `Content-Type` header. Do not expect only `201`: Cloudinary returns `200` on upload, and Google Drive may return either `200` or `201`.
+
+### Security
+
+A browser may upload directly to Cloudinary or Google Drive with a ticket, but it must not hold the FileForge API key. Generate the ticket and finalize the upload through your backend. Never log or persist `upload_url`, the Cloudinary `signature`, or Google Drive session URLs.
+
+Checklist: fresh ticket, exact byte size, correct content type, provider-specific body format, saved provider ID, full provider response in the complete request, and `status: "completed"` before using the file.
 
 ---
 
@@ -1058,6 +1348,8 @@ pending → uploading → completed
 
 After a `202 Accepted`, poll `GET /api/files/{id}/` until `status` is `completed` or `failed`. On failure, read `error_message`.
 
+Direct uploads stay `pending` until `POST /api/files/direct-upload/complete/` returns `status: "completed"`.
+
 ---
 
 ## HTTP Status Codes
@@ -1068,6 +1360,8 @@ After a `202 Accepted`, poll `GET /api/files/{id}/` until `status` is `completed
 | `201` | Created | Resource created. |
 | `202` | Accepted | File upload queued — poll for completion. |
 | `204` | No Content | Delete succeeded. |
+| `206` | Partial Content | Range request returned part of a file. |
+| `308` | Resume Incomplete | Google Drive direct upload received only part of the file; inspect the `Range` header. |
 | `400` | Bad Request | Validation error or unsupported provider operation. |
 | `401` | Unauthorized | Missing, invalid, revoked, or expired API key. |
 | `403` | Forbidden | Valid authentication but insufficient permissions for this resource. |
